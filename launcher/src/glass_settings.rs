@@ -34,14 +34,20 @@ const EVERY_SECTION: [(&str, &str); 11] = [
     ("Touch controls", "dashboard-square-01"),
 ];
 
-/// Those this launcher has, by their place in [`EVERY_SECTION`]. A phone has touch, but no
-/// accounts yet, no version to pick (it is the app's) and no agent beside it.
+/// Those this launcher has, by their place in [`EVERY_SECTION`].
+/// On Android, keep Settings focused and intuitive (Appearance, Accounts, Touch controls,
+/// General, Storage, About) without desktop-only Network/Telemetry/Updates/AI clutter.
 fn order() -> &'static [usize] {
     if touch_page::wanted() {
-        &[0, 1, 2, 10, 4, 5, 6, 7, 9]
+        &[1, 2, 10, 0, 6, 9]
     } else {
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     }
+}
+
+/// The index of Accounts in [`listed()`], for jumping straight to Sign in.
+pub(super) fn accounts_section() -> usize {
+    order().iter().position(|&i| i == 2).unwrap_or(0)
 }
 
 fn listed() -> Vec<(&'static str, &'static str)> {
@@ -633,16 +639,30 @@ impl Launcher {
         )
     }
 
+    /// Opens Settings focused directly on the Accounts section so tapping Sign in from Home
+    /// immediately displays the Microsoft device code and sign-in button.
+    pub(super) fn open_accounts_settings(&mut self) {
+        let idx = accounts_section();
+        self.settings_query.set(String::new());
+        self.go(Page::Settings);
+        if self.narrow() {
+            self.settings_open = Some(idx);
+            self.content_scroll.handle.set_offset(Default::default());
+        } else {
+            self.settings_pane.scroll_to_top_of_item(idx);
+        }
+    }
+
     /// The Game card's switch for registry mods' automatic updates (`horizon::auto`).
     fn mods_auto_update_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let on = self.settings.auto_updates_mods();
         ui::setting_row(
-            tr("Update registry mods automatically"),
+            tr("Update mods automatically"),
             Some(
                 div()
                     .child(tr(
-                        "At start and before you play, content installed from Horizon's registry moves to its newest version for this game. Never inside a modpack. Code mods and updates that would remove blocks or items wait for you.",
+                        "Automatically keeps compatible installed mods updated before you play. Never changes mods inside a modpack.",
                     ))
                     .into_any_element(),
             ),
@@ -658,8 +678,7 @@ impl Launcher {
         )
     }
 
-    /// Updates' two tiles (the mockup's `AboutTile`s): Horizon and its update, the launcher and its
-    /// own.
+    /// Updates' two tiles (the mockup's `AboutTile`s): Rusty Droid Craft engine and launcher.
     fn update_tiles(
         &mut self,
         horizon: String,
@@ -715,7 +734,7 @@ impl Launcher {
             .gap(px(8.))
             .child(tile(
                 self.horizon_mark(42.),
-                "Horizon".into(),
+                "Rusty Droid Craft".into(),
                 installed.unwrap_or_else(|| tr("Nightly").to_string()),
                 div()
                     .flex()
@@ -737,6 +756,7 @@ impl Launcher {
     /// The cards, one per entry of [`EVERY_SECTION`], in its order.
     fn glass_settings_sections(&mut self, b: Built, cx: &mut Context<Self>) -> Vec<Div> {
         let t = self.theme;
+        let mobile = touch_page::wanted();
         let named = !self.narrow();
         let section = |i| section(i, named);
         let n = 0;
@@ -777,20 +797,36 @@ impl Launcher {
                 Some(b.show_outdated.into_any_element()),
                 &t,
             ));
-        // No light or dark to pick: each theme is one look.
-        let appearance = section(1)
-            .child(self.launcher_theme_row(cx))
-            .child(self.glass_accent_row(cx))
-            .child(self.look_slider_row(themes_page::LookKnob::Glass, cx))
-            .child(self.look_slider_row(themes_page::LookKnob::Blur, cx))
-            .child(self.performance_row(cx))
-            .child(self.motion_row(cx))
-            .children(self.effects_rows(cx))
-            .child(self.home_background_row(cx))
-            .child(self.reset_look_row(cx));
-        let launcher = section(0)
-            .child(self.language_row(cx))
-            .child(self.while_playing_row(n, cx));
+        // Appearance: on Android keep only the intuitive essentials (3 curated 16-bit themes,
+        // pixel backdrops, accent, reset) without desktop shader/glass/blur slider clutter.
+        let appearance = if mobile {
+            section(1)
+                .child(self.launcher_theme_row(cx))
+                .child(self.home_background_row(cx))
+                .child(self.glass_accent_row(cx))
+                .child(self.reset_look_row(cx))
+        } else {
+            section(1)
+                .child(self.launcher_theme_row(cx))
+                .child(self.glass_accent_row(cx))
+                .child(self.look_slider_row(themes_page::LookKnob::Glass, cx))
+                .child(self.look_slider_row(themes_page::LookKnob::Blur, cx))
+                .child(self.performance_row(cx))
+                .child(self.motion_row(cx))
+                .children(self.effects_rows(cx))
+                .child(self.home_background_row(cx))
+                .child(self.reset_look_row(cx))
+        };
+        // General: on Android keep Language + Mod auto-updates (no desktop window hide/minimize).
+        let launcher = if mobile {
+            section(0)
+                .child(self.language_row(cx))
+                .child(self.mods_auto_update_row(cx))
+        } else {
+            section(0)
+                .child(self.language_row(cx))
+                .child(self.while_playing_row(n, cx))
+        };
         let network = section(5)
             .child(self.proxy_row(n, cx))
             .child(self.cert_row(n + 1, cx));
@@ -809,8 +845,25 @@ impl Launcher {
                 .into_any_element()
         };
         let about = section(9)
+            .child(index_row(
+                0,
+                "Rusty Droid Craft",
+                Some(
+                    div()
+                        .child("Open-source Minecraft: Java Edition launcher & Rust engine · Powered by Horizon (GNU LGPL-3.0)")
+                        .into_any_element(),
+                ),
+                Some(
+                    button("open-rdc-github", "GitHub", Kind::Secondary, &t)
+                        .on_click(|_, _, cx| {
+                            cx.open_url("https://github.com/metanoiastudiosvr/rusty-droid-craft");
+                        })
+                        .into_any_element(),
+                ),
+                &t,
+            ))
             .child(self.version_row(&t))
-            .child(self.location_row(0, cx).mb(px(0.)))
+            .when(!mobile, |d| d.child(self.location_row(0, cx).mb(px(0.))))
             .child(index_row(
                 0,
                 tr("Logs"),
@@ -835,7 +888,7 @@ impl Launcher {
                     0,
                     tr("Applications menu"),
                     note(if self.settings.desktop_entry() {
-                        "Horizon and its icon are in your desktop's menu."
+                        "Rusty Droid Craft and its icon are in your desktop's menu."
                     } else {
                         "Not in your desktop's menu."
                     }),
@@ -848,9 +901,9 @@ impl Launcher {
                     0,
                     tr("Command line"),
                     note(if self.settings.cli_path() {
-                        "Horizon sets up the command line tool automatically."
+                        "Rusty Droid Craft sets up the command line tool automatically."
                     } else {
-                        "Horizon does not set up the command line tool."
+                        "Rusty Droid Craft does not set up the command line tool."
                     }),
                     Some(b.cli_path.into_any_element()),
                     &t,

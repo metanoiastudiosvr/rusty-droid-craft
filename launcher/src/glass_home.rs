@@ -174,10 +174,8 @@ impl Launcher {
             )
     }
 
-    /// The edition switch over the rail, in the top bar where Horizon's mark was: Horizon's mark
-    /// and the grass block on a segmented control whose lit pill slides to the selected
-    /// instance's edition. An instance's edition is chosen when it is made, so the other side
-    /// goes to an instance of that edition ([`Self::switch_edition`]).
+    /// Legacy top-bar edition toggle (superseded by explicit engine selection in New Instance).
+    #[allow(dead_code)]
     pub(super) fn edition_switch(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         const ID: &str = "edition-switch";
         let java = self.selected_instance().is_some_and(|i| i.java.is_some());
@@ -251,8 +249,8 @@ impl Launcher {
         seg.children(pill)
     }
 
-    /// An edition tab's click: the instance of that edition (`java`) played last, or, with none,
-    /// the New instance dialog on Vanilla or Horizon.
+    /// Legacy edition switch helper (superseded by explicit engine selection in New Instance).
+    #[allow(dead_code)]
     pub(super) fn switch_edition(&mut self, java: bool, cx: &mut Context<Self>) {
         let pick = edition_pick(&self.instances.list, java).cloned();
         match pick {
@@ -276,16 +274,16 @@ impl Launcher {
             return div();
         };
         let edit = instance.clone();
+        let shown_name = crate::frame::display_instance_name(&instance);
         let cut = ui::cut(
             cx,
             &self.rooms,
             "home-title",
-            &instance.name,
+            &shown_name,
             horizon_theme::glass::DISPLAY_FONT,
             44.,
             FontWeight::SEMIBOLD,
         );
-        let whats_new = self.whats_new_link(cx);
         div()
             .mt(px(16.))
             .flex()
@@ -316,18 +314,9 @@ impl Launcher {
                     .line_height(px(if self.narrow() { 40. } else { 48. }))
                     .text_color(white(ink::FULL))
                     // A long name is cut at the header's width: the whole of it on hover.
-                    .when(cut, |d| d.tooltip(ui::tip(instance.name.clone())))
+                    .when(cut, |d| d.tooltip(ui::tip(shown_name.clone())))
                     .child(ui::room(&self.rooms, "home-title".into()))
-                    .child(instance.name),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.))
-                    .children(whats_new),
+                    .child(shown_name),
             )
     }
 
@@ -348,7 +337,7 @@ impl Launcher {
 
     /// "You've played for 41 h 06 min! Last played today.", or how long it has run now; then
     /// the time in all instances and the players counts the launcher knows (not in the mockup).
-    fn played_text(&self, cx: &mut Context<Self>) -> Div {
+    fn played_text(&self, _cx: &mut Context<Self>) -> Div {
         let running_since = match self.selected_game_state() {
             SelectedGameState::SelectedRunning { since } => Some(since),
             _ => None,
@@ -383,47 +372,6 @@ impl Launcher {
                 .child(line);
         }
         let total = self.total_played_text();
-        let link = |id: &'static str, label: String| {
-            div()
-                .id(id)
-                .cursor_pointer()
-                .hover(|s| s.text_color(white(ink::FULL)))
-                .child(label)
-        };
-        let playing = self.playing.map(|count| {
-            let label = format!(
-                "· {}",
-                trf("{count} playing now", &[("count", &thousands(count))])
-            );
-            let url = telemetry::stats_url(&self.links.website);
-            link("playing-now", label).on_click(move |_: &ClickEvent, _, cx| {
-                if let Some(url) = &url {
-                    cx.open_url(url);
-                }
-            })
-        });
-        // The top-bar SMP pill already shows the live count when an official server is configured.
-        let official = self
-            .official_smp_address()
-            .is_none()
-            .then_some(self.official_players)
-            .flatten()
-            .map(|count| {
-                link(
-                    "official-players",
-                    format!(
-                        "· {}",
-                        trf(
-                            "{count} on the official SMP",
-                            &[("count", &thousands(count))]
-                        )
-                    ),
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.go(Page::Servers);
-                    cx.notify();
-                }))
-            });
         // A local unsigned developer base is said as such, with its trust warning.
         let developer = self
             .selected_instance()
@@ -445,8 +393,6 @@ impl Launcher {
             .gap(px(4.))
             .child(line)
             .children(total)
-            .children(playing)
-            .children(official)
             .children(developer.map(|status| div().w_full().text_color(ui::warn()).child(status)))
     }
 
@@ -1065,6 +1011,7 @@ impl Launcher {
 
     /// "What's new" beside the version button: the Versions page with the played build's notes
     /// open.
+    #[allow(dead_code)]
     fn whats_new_link(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let tag = self.whats_new_tag()?;
         Some(
@@ -1668,6 +1615,7 @@ fn hero_button(id: &'static str, icon: &'static str, label: SharedString) -> Sta
     )
 }
 
+#[allow(dead_code)]
 fn edition_pick(
     list: &[horizon_launcher::instances::Instance],
     java: bool,

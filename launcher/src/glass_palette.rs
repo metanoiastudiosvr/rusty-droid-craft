@@ -116,9 +116,10 @@ impl Launcher {
 
     /// The commands for `q` (lower case, trimmed), filtered as the mockup does.
     fn palette_commands(&self, q: &str) -> Vec<Command> {
-        let instance = self
-            .selected_instance()
-            .map_or_else(|| "Horizon".to_owned(), |i| i.name.clone());
+        let instance = self.selected_instance().map_or_else(
+            || "Rusty Droid Craft".to_owned(),
+            crate::frame::display_instance_name,
+        );
         let mut all = Vec::new();
         for i in &self.instances.list {
             if matches!(i.kind, InstanceKind::Default | InstanceKind::Own)
@@ -126,8 +127,9 @@ impl Launcher {
                     && crate::instances_page::registry_pack_on_home(&self.instances.list, &i.work)
                         .is_some())
             {
+                let shown = crate::frame::display_instance_name(i);
                 all.push(Command {
-                    label: trf("Play {name}", &[("name", &i.name)]),
+                    label: trf("Play {name}", &[("name", &shown)]),
                     hint: tr("Instance").to_string(),
                     run: Run::Play(i.id.clone(), i.work.clone()),
                 });
@@ -148,12 +150,14 @@ impl Launcher {
             hint: tr("Instance").to_string(),
             run: Run::NewInstance,
         });
-        if let Some(home) = self.selected_instance().map(|i| i.home.clone()) {
-            all.push(Command {
-                label: tr("Open the game folder").to_string(),
-                hint: crate::glass_toast::tilde(&home),
-                run: Run::Folder(home),
-            });
+        if !crate::touch_page::wanted() {
+            if let Some(home) = self.selected_instance().map(|i| i.home.clone()) {
+                all.push(Command {
+                    label: tr("Open the game folder").to_string(),
+                    hint: crate::glass_toast::tilde(&home),
+                    run: Run::Folder(home),
+                });
+            }
         }
         if q.chars().count() >= 2 {
             let mods = self.palette.as_ref().map_or(&[][..], |p| &p.mods[..]);
@@ -269,13 +273,14 @@ impl Launcher {
         let q = raw.trim().to_lowercase();
         let focused = p.focus.is_focused(window);
         let focus = p.focus.clone();
+        let touch = crate::touch_page::wanted();
         let input = line_edit::content(
             &p.query,
             &t,
             focused,
             false,
             false,
-            "Play, install a mod, open a page",
+            "Search instances, pages, or mods…",
         );
         let list = self.palette_commands(&q);
         let index = self
@@ -286,7 +291,35 @@ impl Launcher {
         let runs: Vec<Run> = list.iter().map(|c| c.run.clone()).collect();
         let empty = list.is_empty();
         let size = window.viewport_size();
-        let (w, h) = (f32::from(size.width), f32::from(size.height));
+        let (w, h) = (
+            f32::from(size.width).max(self.window_width),
+            f32::from(size.height).max(400.),
+        );
+        let card_w = if touch {
+            (w - 24.).min(720.).max(280.)
+        } else {
+            (w - 32.).min(620.).max(320.)
+        };
+        let row_h = if touch { 54. } else { 46. };
+        let field_h = if touch { 56. } else { 50. };
+        let field_text = if touch { 17. } else { 15.5 };
+        let row_text = if touch { 16. } else { 14.5 };
+        let hint_text = if touch { 13.5 } else { 13. };
+
+        let close_btn = ui::icon_button(
+            "palette-close",
+            tr("Close"),
+            "cancel-01",
+            36.,
+            18.,
+            horizon_theme::glass::radius::CONTROL,
+            false,
+            &t,
+        )
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.palette_close(window, cx);
+            cx.notify();
+        }));
 
         let field = div()
             .id("palette-search")
@@ -295,18 +328,20 @@ impl Launcher {
             .flex()
             .items_center()
             .gap(px(12.))
-            .h(px(48.))
-            .px(px(12.))
+            .h(px(field_h))
+            .px(px(14.))
+            .rounded(px(horizon_theme::glass::radius::CONTROL))
+            .bg(white(0.06))
+            .border_1()
+            .border_color(gpui::black().opacity(0.55))
             .cursor_text()
             .font_family(horizon_theme::glass::FONT)
-            .text_size(px(15.))
+            .text_size(px(field_text))
             .text_color(white(ink::FULL))
-            .child(ui::icon("search-01", 20., white(0.55)))
+            .child(ui::icon("search-01", 21., white(0.65)))
             .child(div().flex_1().min_w_0().overflow_hidden().child(input))
-            .children(
-                (!crate::touch_page::wanted())
-                    .then(|| ui::text(12., FontWeight::NORMAL, 0.4).child(tr("Esc"))),
-            )
+            .children((!touch).then(|| ui::text(12., FontWeight::NORMAL, 0.45).child(tr("Esc"))))
+            .child(close_btn)
             .on_key_down(cx.listener(move |this, ev: &KeyDownEvent, window, cx| {
                 let Some(p) = this.palette.as_mut() else {
                     return;
@@ -353,8 +388,9 @@ impl Launcher {
             .id("palette-list")
             .flex()
             .flex_col()
-            .pt(px(4.))
-            .max_h(px(h * 0.5))
+            .gap(px(4.))
+            .pt(px(10.))
+            .max_h(px((h * 0.60).max(240.)))
             .overflow_y_scroll();
         for (i, (c, run)) in list.into_iter().zip(runs).enumerate() {
             rows = rows.child(
@@ -364,10 +400,14 @@ impl Launcher {
                     .items_center()
                     .justify_between()
                     .gap(px(16.))
-                    .h(px(44.))
-                    .px(px(12.))
-                    .rounded(px(12.))
-                    .when(i == index, |d| d.bg(white(0.1)))
+                    .h(px(row_h))
+                    .px(px(14.))
+                    .rounded(px(horizon_theme::glass::radius::ROW))
+                    .when(i == index, |d| {
+                        d.bg(white(0.12))
+                            .border_1()
+                            .border_color(ui::color(self.look.accent).opacity(0.65))
+                    })
                     .cursor_pointer()
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         if let (true, Some(p)) = (*hovered, this.palette.as_mut()) {
@@ -382,13 +422,13 @@ impl Launcher {
                         cx.notify();
                     }))
                     .child(
-                        ui::text(14., FontWeight::NORMAL, ink::FULL)
+                        ui::text(row_text, FontWeight::MEDIUM, ink::FULL)
                             .min_w_0()
                             .truncate()
                             .child(c.label),
                     )
                     .child(
-                        ui::text(13., FontWeight::NORMAL, 0.5)
+                        ui::text(hint_text, FontWeight::NORMAL, 0.55)
                             .flex_none()
                             .child(c.hint),
                     ),
@@ -396,25 +436,30 @@ impl Launcher {
         }
         if empty {
             rows = rows.child(
-                ui::text(14., FontWeight::NORMAL, 0.6)
-                    .px(px(12.))
-                    .py(px(16.))
+                ui::text(row_text, FontWeight::NORMAL, 0.65)
+                    .px(px(14.))
+                    .py(px(18.))
                     .child(trf("Nothing matches “{query}”.", &[("query", raw.trim())])),
             );
         }
 
-        // The card is glass over the dimmed launcher (`hzl-glass` over the scrim): its piece of
-        // the scene under the same dimming, and the plates' 6 % white.
-        let card = ui::dialog_plate(20.)
+        // Responsive 16-bit blocky dialog plate sized cleanly for both narrow cover screens
+        // and wide unfolded inner screens (e.g. Samsung Galaxy Z Fold 8).
+        let card = ui::dialog_plate(horizon_theme::glass::radius::MODAL)
+            .flex()
+            .flex_col()
             .top(px(-rise))
             .opacity(shown)
             .id("palette")
             .occlude()
-            .w(px(560_f32.min(w - 32.)))
-            .p(px(8.))
+            .w(px(card_w))
+            .p(px(if touch { 14. } else { 10. }))
             .child(
                 div()
                     .relative()
+                    .flex()
+                    .flex_col()
+                    .w_full()
                     .child(field)
                     .child(crate::pad_nav::viewport_scope(rows)),
             )
@@ -429,7 +474,8 @@ impl Launcher {
                 .flex()
                 .justify_center()
                 .items_start()
-                .pt(px(h * 0.14))
+                .pt(px((h * 0.08).clamp(24., 84.)))
+                .px(px(12.))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(

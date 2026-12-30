@@ -37,10 +37,12 @@ impl SheetTab {
         SheetTab::ALL
             .into_iter()
             .filter(|t| *t != SheetTab::Launch || instance.java.is_some())
-            // The phone has one version of the game, and no shell to run commands in.
+            // On Android, hide desktop shell hooks and keep Installation for custom instances
+            // so players can explicitly pick Rust Engine, Vanilla Java, or Modded Java.
             .filter(|t| {
-                !matches!(t, SheetTab::Installation | SheetTab::Hooks)
-                    || !crate::touch_page::wanted()
+                !crate::touch_page::wanted()
+                    || (*t != SheetTab::Hooks
+                        && (*t != SheetTab::Installation || instance.kind == InstanceKind::Own))
             })
     }
 
@@ -266,9 +268,9 @@ impl Launcher {
             cx.notify();
         });
         let what = match kind {
-            NewKind::Horizon => tr("Horizon"),
-            NewKind::Vanilla => tr("Vanilla"),
-            NewKind::Modded => tr("Modded"),
+            NewKind::Horizon => "Rusty Droid Craft",
+            NewKind::Vanilla => "Vanilla Java",
+            NewKind::Modded => "Modded Java",
         };
         let head = div()
             .flex()
@@ -304,7 +306,7 @@ impl Launcher {
                             .child(
                                 ui::text(13., FontWeight::MEDIUM, ink::BODY)
                                     .truncate()
-                                    .child(editing.name.clone()),
+                                    .child(crate::frame::display_instance_name(&editing)),
                             )
                             .child(
                                 ui::text(12., FontWeight::MEDIUM, ink::BODY)
@@ -446,8 +448,18 @@ impl Launcher {
             }
             SheetTab::Installation => {
                 pane = pane.children(self.switch_notice(&editing));
+                if editing.kind == InstanceKind::Own {
+                    let cards = self.engine_kind_cards(Some(&editing), kind, cx);
+                    pane = pane.child(section(
+                        "Engine (defaults to Rust)".into(),
+                        None,
+                        div().flex().flex_col().gap(px(8.)).children(cards),
+                    ));
+                }
                 if kind == NewKind::Horizon {
-                    pane = pane.child(self.horizon_versions(cx));
+                    if !crate::touch_page::wanted() {
+                        pane = pane.child(self.horizon_versions(cx));
+                    }
                 } else {
                     self.load_versions(cx);
                     pane = pane.child(self.minecraft_versions(cx));

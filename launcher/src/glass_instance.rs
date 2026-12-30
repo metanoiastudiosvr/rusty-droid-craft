@@ -498,10 +498,10 @@ impl Launcher {
         );
         let mut summary = match kind {
             NewKind::Horizon => match self.draft_horizon() {
-                Some(tag) => format!("Horizon · {}", self.version_label(&tag)),
-                None => "Horizon".into(),
+                Some(tag) => format!("Rusty Droid Craft · {}", self.version_label(&tag)),
+                None => "Rusty Droid Craft (Rust Engine)".into(),
             },
-            NewKind::Vanilla => format!("{} · {minecraft}", tr("Vanilla")),
+            NewKind::Vanilla => format!("{} · {minecraft}", tr("Vanilla Java")),
             NewKind::Modded => format!("{} · {minecraft}", loader.name()),
         };
         let group = self.servers.value(Field::InstanceGroup).trim().to_string();
@@ -511,66 +511,11 @@ impl Launcher {
         let icon = self.draft_icon(editing, kind, &name, 88.);
         let note = match kind {
             NewKind::Horizon => {
-                tr("Its own worlds and packs. Your options and player name come along.")
+                tr("Recommended default: Minecraft rebuilt in Rust, with its own worlds and packs.")
             }
-            _ => tr("Play downloads the game from Mojang the first time, with the Java it needs."),
+            _ => tr("Optional Java mode: explicitly selected instead of the Rust engine."),
         };
-        // One made in the launcher can switch what it plays; the game's home and modpacks
-        // play what they were made with.
-        let switches = editing.is_none_or(|i| i.kind == instances::Kind::Own);
-        let kinds = [NewKind::Horizon, NewKind::Vanilla, NewKind::Modded];
-        let names: Vec<&str> = loaders().iter().map(|l| l.name()).collect();
-        let modded = match names.split_last() {
-            Some((last, [])) => last.to_string(),
-            Some((last, rest)) => trf(
-                "{first} or {last}",
-                &[("first", &rest.join(", ")), ("last", last)],
-            ),
-            None => String::new(),
-        };
-        let mut cards = Vec::new();
-        for k in kinds {
-            let (id, title, note) = match k {
-                NewKind::Horizon => (
-                    "horizon",
-                    tr("Horizon"),
-                    tr("Minecraft rebuilt in Rust, with Horizon mods").to_string(),
-                ),
-                NewKind::Vanilla => (
-                    "vanilla",
-                    tr("Vanilla"),
-                    tr("Minecraft as Mojang ships it").to_string(),
-                ),
-                NewKind::Modded => ("modded", tr("Modded"), modded.clone()),
-            };
-            let tile = match k {
-                NewKind::Modded => div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(42.))
-                    .rounded(px(11.))
-                    .bg(white(fill::BUTTON))
-                    .child(ui::icon("puzzle", 21., white(0.85)))
-                    .into_any_element(),
-                _ => self.auto_mark(k, loader, 42.),
-            };
-            let card = choice(format!("new-kind-{id}"), k == kind, &t)
-                .items_center()
-                .gap(px(14.))
-                .p(px(12.))
-                .child(tile)
-                .child(choice_text(title, note));
-            cards.push(if !switches {
-                card.cursor_default().when(k != kind, |c| c.opacity(0.5))
-            } else {
-                card.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.pick_kind(k, cx);
-                    cx.notify();
-                }))
-            });
-        }
+        let cards = self.engine_kind_cards(editing, kind, cx);
         // A modpack becomes an instance by being imported, on the Mods page. Edit offers it too,
         // as the mockup's does.
         let import = (!self.instances.dialog.as_ref().is_some_and(|d| d.busy)).then(|| {
@@ -705,6 +650,76 @@ impl Launcher {
             .children(restore)
             .children(import)
     }
+
+    /// Explicit engine selection cards: Rusty Droid Craft (Rust engine) is always the default;
+    /// Vanilla Java and Modded Java (Fabric, Quilt, NeoForge, Forge) must be explicitly selected.
+    pub(super) fn engine_kind_cards(
+        &mut self,
+        editing: Option<&Instance>,
+        kind: NewKind,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
+        let t = self.theme;
+        let loader = self.draft_loader();
+        let switches = editing.is_none_or(|i| i.kind == instances::Kind::Own);
+        let kinds = [NewKind::Horizon, NewKind::Vanilla, NewKind::Modded];
+        let names: Vec<&str> = loaders().iter().map(|l| l.name()).collect();
+        let modded = match names.split_last() {
+            Some((last, [])) => format!("Explicitly select {last}"),
+            Some((last, rest)) => format!("Explicitly select {}, or {last}", rest.join(", ")),
+            None => "Explicitly select a Java mod loader".to_owned(),
+        };
+        let mut cards = Vec::new();
+        for k in kinds {
+            let (id, title, note) = match k {
+                NewKind::Horizon => (
+                    "horizon",
+                    "Rusty Droid Craft (Default)",
+                    "Minecraft rebuilt in Rust · fastest native performance".to_string(),
+                ),
+                NewKind::Vanilla => (
+                    "vanilla",
+                    "Vanilla Java",
+                    "Official Mojang Java Edition — select explicitly".to_string(),
+                ),
+                NewKind::Modded => ("modded", "Modded Java", modded.clone()),
+            };
+            let tile = match k {
+                NewKind::Modded => div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(42.))
+                    .rounded(px(radius::CONTROL))
+                    .bg(white(fill::BUTTON))
+                    .child(ui::icon("puzzle", 21., white(0.85)))
+                    .into_any_element(),
+                _ => self.auto_mark(k, loader, 42.),
+            };
+            let card = choice(format!("new-kind-{id}"), k == kind, &t)
+                .items_center()
+                .gap(px(14.))
+                .p(px(12.))
+                .border_2()
+                .border_color(if k == kind {
+                    ui::color(self.look.accent)
+                } else {
+                    gpui::black().opacity(0.45)
+                })
+                .child(tile)
+                .child(choice_text(title, note));
+            cards.push(if !switches {
+                card.cursor_default().when(k != kind, |c| c.opacity(0.5))
+            } else {
+                card.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_kind(k, cx);
+                    cx.notify();
+                }))
+            });
+        }
+        cards
+    }
 }
 
 /// Every Nightly published with a build for this platform, newest first, then the installed
@@ -809,7 +824,7 @@ impl Launcher {
                     "entry-pack",
                     "package-01",
                     "Install a modpack",
-                    "Browse Modrinth and Horizon packs",
+                    "Browse Modrinth and community packs",
                     false,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -893,15 +908,18 @@ impl Launcher {
             return div();
         };
         let (busy, copy, error) = (d.busy, d.copy, d.error.clone());
-        let title = match (editing, kind) {
-            (Some(i), _) => trf("Edit {name}", &[("name", &i.name)]),
-            (None, NewKind::Horizon) => tr("A new Horizon instance").into(),
-            (None, NewKind::Vanilla) => tr("A new vanilla instance").into(),
-            (None, NewKind::Modded) => tr("A new modded instance").into(),
+        let title: String = match (editing, kind) {
+            (Some(i), _) => trf(
+                "Edit {name}",
+                &[("name", &crate::frame::display_instance_name(i))],
+            ),
+            (None, NewKind::Horizon) => "New Rusty Droid Craft instance".into(),
+            (None, NewKind::Vanilla) => "New Vanilla Java instance".into(),
+            (None, NewKind::Modded) => "New Modded Java instance".into(),
         };
         let sub = match editing {
             Some(_) => tr("Changes apply the next time it starts. Worlds stay where they are."),
-            None => tr("Name it, pick what it plays, then an icon."),
+            None => tr("Defaults to the Rust engine; select Vanilla or a Java mod loader explicitly if needed."),
         };
         // The mockup's `clamp(1.6rem, 2.4vw, 2.1rem)`.
         let size = (self.window_width * 0.024).clamp(25.6, 33.6);
@@ -967,6 +985,14 @@ impl Launcher {
             body = body.children(self.switch_notice(i));
         } else {
             body = body.child(self.new_entry(cx));
+        }
+        if narrow {
+            let cards = self.engine_kind_cards(editing, kind, cx);
+            body = body.child(section(
+                "Engine (defaults to Rust)".into(),
+                None,
+                div().flex().flex_col().gap(px(8.)).children(cards),
+            ));
         }
         // The name first, where focus starts: the version lists below are bounded, so it and
         // the foot's Create are on screen at laptop size without scrolling.

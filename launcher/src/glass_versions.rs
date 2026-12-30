@@ -1145,6 +1145,7 @@ impl Launcher {
 
 impl Launcher {
     /// The tag Home's "What's new" opens: the played build's, else the newest with notes.
+    #[allow(dead_code)]
     pub(super) fn whats_new_tag(&self) -> Option<String> {
         let Load::Ready(list) = &self.releases else {
             return None;

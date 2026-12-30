@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Responsive top-bar Horizon SMP direct-launch pill in the Glass look, plus shared official SMP
 //! state and launch helpers used by both Glass and Blocky top bars.
 //!

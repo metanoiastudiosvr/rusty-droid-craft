@@ -91,10 +91,6 @@ const RAIL_MOTION: horizon_theme::Motion = horizon_theme::Motion {
     ms: 320,
     curve: [0.22, 0.9, 0.3, 1.08],
 };
-/// Discord's own blurple, in every theme, and under the pointer.
-const DISCORD: u32 = 0x5865F2;
-const DISCORD_HOVER: u32 = 0x4752C4;
-
 /// The rail's state: whether the pointer is on it, and where its last opening or shutting began.
 #[derive(Default)]
 pub struct Rail {
@@ -107,8 +103,6 @@ pub struct Rail {
     at: f32,
     /// The instance list's scroll, for the cue that more rows sit below.
     list: gpui::ScrollHandle,
-    /// The web links shown in full while the instance list overflows (they fold into one row).
-    links_open: bool,
 }
 
 impl Rail {
@@ -167,6 +161,16 @@ fn measure(rows: &Rc<RefCell<HashMap<String, Bounds<Pixels>>>>, id: String) -> i
     .top_0()
     .left_0()
     .size_full()
+}
+
+/// User-facing name of an instance: displays the untouched default instance as "Rusty Droid Craft"
+/// so the app carries its own identity while keeping storage and upstream tests compatible.
+pub(crate) fn display_instance_name(instance: &Instance) -> String {
+    if instance.kind == InstanceKind::Default && instance.name.eq_ignore_ascii_case("Horizon") {
+        "Rusty Droid Craft".to_owned()
+    } else {
+        instance.name.clone()
+    }
 }
 
 impl Launcher {
@@ -330,12 +334,13 @@ impl Launcher {
             }
             // As in the mockup, the chosen instance stays marked on every page, unless a ported
             // pack's page is open: that row is the one shown then.
+            let shown_name = display_instance_name(&i);
             let room_key = SharedString::from(format!("rail-name-{}", i.id));
             let cut = ui::cut(
                 cx,
                 &self.rooms,
                 &room_key,
-                &i.name,
+                &shown_name,
                 horizon_theme::glass::FONT,
                 14.,
                 FontWeight::SEMIBOLD,
@@ -420,14 +425,14 @@ impl Launcher {
                         )
                         .child(div().relative().flex_none().child(icon))
                         .child(
-                            ui::row_text(i.name.clone(), state)
+                            ui::row_text(shown_name.clone(), state)
                                 .overflow_hidden()
                                 .opacity(label)
                                 .child(ui::room(&self.rooms, room_key.clone())),
                         )
                         // Narrow, icons alone; open, a name too long for the row is cut: the full
                         // name on hover either way.
-                        .when(!open || cut, |d| d.tooltip(ui::tip(i.name.clone())))
+                        .when(!open || cut, |d| d.tooltip(ui::tip(shown_name.clone())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             match clicked.kind {
                                 InstanceKind::Default | InstanceKind::Own => {
@@ -724,90 +729,6 @@ impl Launcher {
             foot = foot.children(self.rail_update_card(soft, cx));
         }
 
-        // Discord keeps its own blurple in every theme, as the icon at rest and the fill under the
-        // pointer, so it never reads as the selected page. No pulse.
-        if !self.links.discord.is_empty() {
-            let url = self.links.discord.clone();
-            let did = SharedString::from("discord");
-            let hovered = crate::hover_is(&did);
-            foot = foot.child(keyboard(
-                track_hover(
-                    div()
-                        .id(did.clone())
-                        .relative()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .gap(px(12.))
-                        .w_full()
-                        .h(px(42.))
-                        .mb(px(4.))
-                        .px(px(17.5))
-                        .rounded(px(radius::ROW))
-                        .when(hovered, |d| d.bg(ui::color(DISCORD_HOVER)))
-                        .cursor_pointer()
-                        .child(ui::icon(
-                            "discord",
-                            19.,
-                            if hovered {
-                                gpui::white()
-                            } else {
-                                ui::color(DISCORD)
-                            },
-                        ))
-                        .child(
-                            fade(ui::text(14., FontWeight::SEMIBOLD, 1.))
-                                .text_color(if hovered {
-                                    gpui::white()
-                                } else {
-                                    white(ink::STRONG)
-                                })
-                                .whitespace_nowrap()
-                                .child(tr("Join the Discord")),
-                        )
-                        .when(!open, |d| d.tooltip(ui::tip(tr("Join the Discord"))))
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                    did,
-                ),
-                &t,
-            ));
-        }
-        let links = [
-            ("roadmap", tr("Roadmap"), "map", self.links.roadmap.clone()),
-            ("docs", tr("Documentation"), "book", self.links.docs.clone()),
-            (
-                "website",
-                tr("Website"),
-                "globe-02",
-                self.links.website.clone(),
-            ),
-        ];
-        // While the instances overflow, the links fold into one row the player can open.
-        let folded = overflows && !self.rail.links_open;
-        if overflows && links.iter().any(|(.., url)| !url.is_empty()) {
-            let (name, icon) = if folded {
-                (tr("More links"), "more-horizontal")
-            } else {
-                (tr("Fewer links"), "chevron-down")
-            };
-            foot = foot.child(
-                button("rail-links".into(), icon, name.into(), false).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.rail.links_open = !this.rail.links_open;
-                        cx.notify();
-                    },
-                )),
-            );
-        }
-        for (id, name, icon, url) in links {
-            if url.is_empty() || folded {
-                continue;
-            }
-            foot = foot.child(
-                button(SharedString::from(id), icon, name.into(), false)
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
-        }
         let settings_open = self.page == Page::Settings;
         foot = foot.child(
             button(
@@ -830,9 +751,9 @@ impl Launcher {
                 cx.notify();
             })),
         );
-        // The launcher's version under it: "Launcher 0.2.0" open, the number alone while narrow.
+        // Clean Rusty Droid Craft version label at the rail's foot.
         let version: SharedString = if open {
-            trf("Launcher {version}", &[("version", backend::VERSION)]).into()
+            format!("Rusty Droid Craft · {}", backend::VERSION).into()
         } else {
             backend::VERSION.into()
         };
@@ -850,9 +771,9 @@ impl Launcher {
                         .truncate()
                         .child(version)
                         .when(!open, |d| {
-                            d.tooltip(ui::tip(trf(
-                                "Launcher {version}",
-                                &[("version", backend::VERSION)],
+                            d.tooltip(ui::tip(format!(
+                                "Rusty Droid Craft · {}",
+                                backend::VERSION
                             )))
                         }),
                 ),
@@ -1003,10 +924,10 @@ impl Launcher {
         if self.window_width < NARROW {
             return self.phone_topbar(cx);
         }
-        let has_smp = self.official_smp_address().is_some();
+        let has_smp = false;
         let compact = self.window_width < crate::glass_home::COMPACT;
         // Near the window's smallest width (960) the page tabs need all the room: the player is
-        // only a face and Sign in only its logo, each with a tooltip.
+        // only a face and Sign in uses a short clear "Sign in" label instead of an unlabeled icon.
         let tight = crate::glass_smp::topbar_tight(self.window_width, has_smp);
         let search_compact = crate::glass_smp::topbar_search_compact(
             self.window_width,
@@ -1019,8 +940,25 @@ impl Launcher {
             .flex_none()
             .items_center()
             .justify_center()
-            .w(px(RAIL))
-            .child(self.edition_switch(cx));
+            .w(px(rail_room(self.window_width).max(RAIL_COMPACT)))
+            .child(keyboard(
+                div()
+                    .id("topbar-brand-home")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(42.))
+                    .rounded(px(radius::CONTROL))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(white(fill::ROW_HOVER)))
+                    .tooltip(ui::tip("Rusty Droid Craft · Home"))
+                    .child(self.horizon_mark(34.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.go(Page::Play);
+                        cx.notify();
+                    })),
+                &t,
+            ));
         let mut tabs = div()
             .flex()
             .items_center()
@@ -1044,8 +982,7 @@ impl Launcher {
         let (name, how) = self.who_plays();
         let face = self.accounts.selected().map(|a| a.uuid.clone());
         let open = self.account_menu;
-        // Signed out, the chip is only the face: the Sign in with Microsoft button beside it
-        // says it once, and the page tabs keep their room.
+        // Signed out, the chip is only the face: the Sign in button beside it says it clearly.
         let signed_in = face.is_some() && !tight;
         let chip =
             div()
@@ -1106,7 +1043,8 @@ impl Launcher {
             .child(keyboard(chip, &t))
             .children(self.glass_account_menu(cx));
 
-        // Signing in with Microsoft, while nobody is: the mockup's button.
+        // Sign in with Microsoft: always shows clear text (never an unlabeled 4-square icon)
+        // and immediately opens Settings -> Accounts so the user sees the device code right away.
         let signs_in = !crate::touch_page::wanted() || account::client_id().is_some();
         let sign_in = (signs_in && self.accounts.selected().is_none()).then(|| {
             keyboard(
@@ -1115,61 +1053,29 @@ impl Launcher {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .h(px(44.))
-                    .px(px(if tight { 14. } else { 16. }))
+                    .gap(px(8.))
+                    .h(px(40.))
+                    .px(px(if tight { 12. } else { 14. }))
                     .rounded(px(radius::ROW))
                     .bg(white(fill::BUTTON))
+                    .border_2()
+                    .border_b_4()
+                    .border_color(gpui::black().opacity(0.65))
                     .hover(|s| s.bg(white(fill::BUTTON_HOVER)))
                     .cursor_pointer()
-                    .child(microsoft::logo(16.))
-                    .when(!tight, |d| {
-                        d.child(
-                            ui::text(14., FontWeight::MEDIUM, ink::FULL)
-                                .child(tr("Sign in with Microsoft")),
-                        )
-                    })
-                    .when(tight, |d| d.tooltip(ui::tip(tr("Sign in with Microsoft"))))
+                    .child(microsoft::logo(15.))
+                    .child(
+                        ui::text(13.5, FontWeight::SEMIBOLD, ink::FULL).child(if tight {
+                            tr("Sign in")
+                        } else {
+                            tr("Sign in with Microsoft")
+                        }),
+                    )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.start_sign_in();
+                        this.open_accounts_settings();
                         cx.notify();
                     })),
-                &t,
-            )
-        });
-        // Subtle Sponsor link in the top bar so it stays accessible without cluttering Versions.
-        let sponsor = (!self.links.sponsor.is_empty()).then(|| {
-            let url = self.links.sponsor.clone();
-            let sp_id = SharedString::from("topbar-sponsor");
-            keyboard(
-                track_hover(
-                    div()
-                        .id(sp_id.clone())
-                        .relative()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(7.))
-                        .h(px(38.))
-                        .when(compact, |d| d.w(px(38.)))
-                        .when(!compact, |d| d.px(px(12.)))
-                        .rounded(px(radius::CONTROL))
-                        .bg(white(fill::ROW_HOVER))
-                        .cursor_pointer()
-                        .child(ui::hover_edge(&sp_id, radius::CONTROL, fill::HOVER))
-                        .child(ui::icon("favourite", 15., white(ink::SOFT)).relative())
-                        .when(!compact, |d| {
-                            d.child(
-                                ui::text(13.5, FontWeight::MEDIUM, ink::STRONG)
-                                    .relative()
-                                    .child(tr("Sponsor")),
-                            )
-                        })
-                        .when(compact, |d| d.tooltip(ui::tip(tr("Sponsor"))))
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                    sp_id,
-                ),
                 &t,
             )
         });
@@ -1228,12 +1134,8 @@ impl Launcher {
             ),
             &t,
         );
-        let plays_online = !crate::touch_page::wanted() || self.accounts.selected().is_some();
-        let smp_pill = plays_online.then(|| self.glass_smp_topbar_pill(cx));
-        // The build log isn't a top-bar button: it pushed the pages off the bar during a build.
-        // It opens from the build card and from each mod's menu.
-        // Flush across the window's top in the rail's solid colour, so the two read as one frame
-        // around the page.
+        // Clean, uncluttered top bar: Rusty Droid Craft brand mark, navigation tabs, search,
+        // and player/sign-in controls (no Horizon Sponsor or SMP links).
         div()
             .bg(crate::glass::frame_fill())
             .flex()
@@ -1252,8 +1154,6 @@ impl Launcher {
                     .flex_none()
                     .items_center()
                     .gap(px(8.))
-                    .children(smp_pill.flatten())
-                    .children(sponsor)
                     .child(search)
                     .child(account)
                     .children(sign_in),
@@ -1290,6 +1190,36 @@ impl Launcher {
         } else {
             self.drawer_button(cx)
         };
+        let signs_in = !crate::touch_page::wanted() || account::client_id().is_some();
+        let phone_sign_in = (self.page == Page::Play
+            && signs_in
+            && self.accounts.selected().is_none())
+        .then(|| {
+            keyboard(
+                div()
+                    .id("phone-topbar-sign-in")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(38.))
+                    .px(px(10.))
+                    .rounded(px(radius::CONTROL))
+                    .bg(white(fill::BUTTON))
+                    .border_2()
+                    .border_b_4()
+                    .border_color(gpui::black().opacity(0.65))
+                    .cursor_pointer()
+                    .child(microsoft::logo(14.))
+                    .child(ui::text(13., FontWeight::SEMIBOLD, ink::FULL).child(tr("Sign in")))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.start_sign_in();
+                        this.open_accounts_settings();
+                        cx.notify();
+                    })),
+                &self.theme,
+            )
+        });
         let search = ui::icon_button(
             "topbar-search",
             tr("Search…"),
@@ -1322,6 +1252,7 @@ impl Launcher {
                     .children(title.map(tr)),
             )
             .children(self.toast_in_topbar())
+            .children(phone_sign_in)
             .child(search)
     }
 
@@ -1532,7 +1463,7 @@ impl Launcher {
             ui::menu_row("account-manage", "user", tr("Manage accounts"), false, &t).on_click(
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.account_menu = false;
-                    this.go(Page::Settings);
+                    this.open_accounts_settings();
                     cx.notify();
                 }),
             ),

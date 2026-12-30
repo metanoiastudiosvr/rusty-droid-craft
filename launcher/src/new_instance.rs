@@ -125,7 +125,7 @@ impl Launcher {
             _ => None,
         };
         let base = match j.kind {
-            NewKind::Horizon => tr("My Horizon").to_string(),
+            NewKind::Horizon => "My Rusty Droid".to_string(),
             _ => j.default_name(&j.minecraft(versions)?),
         };
         let taken: Vec<&str> = self
@@ -242,9 +242,9 @@ impl Launcher {
         let now = self.instances.dialog.as_ref().map(|d| d.java.kind);
         div().flex().gap(px(4.)).children(
             [
-                (NewKind::Horizon, "Horizon"),
-                (NewKind::Vanilla, "Vanilla"),
-                (NewKind::Modded, "Modded"),
+                (NewKind::Horizon, "Rust Engine (Default)"),
+                (NewKind::Vanilla, "Vanilla Java"),
+                (NewKind::Modded, "Modded Java"),
             ]
             .map(|(kind, label)| {
                 shell::tab(
