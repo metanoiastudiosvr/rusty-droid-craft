@@ -6,16 +6,16 @@
 //! The mockup derives its colours with CSS `color-mix`: [`Glass::new`] does the same sums, so a
 //! player's own accent comes out as it does on the website.
 
-/// The default Rusty Droid Craft glass accent (weathered copper-rust), plate tint, and blur.
-pub const ACCENT: u32 = 0xa84814;
-pub const TINT: f32 = 0.06;
-pub const BLUR: f32 = 24.;
-/// Behind the scene before it is drawn (warm deepslate).
-pub const PAGE: u32 = 0x14110f;
-/// The dark text on a light accent, and on the white buttons.
+/// The default Rusty Droid Craft accent (rusted copper-iron), subtle tint, and crisp blur.
+pub const ACCENT: u32 = 0xc2541a;
+pub const TINT: f32 = 0.05;
+pub const BLUR: f32 = 4.;
+/// Behind the scene before it is drawn (dark iron-slate).
+pub const PAGE: u32 = 0x161311;
+/// The dark text on a light accent, and on the light buttons.
 pub const ON_LIGHT: u32 = 0x1a1512;
 /// A running game or server, and a ready instance.
-pub const LIVE: u32 = 0x4ade80;
+pub const LIVE: u32 = 0x55d967;
 /// Busy (pulsing) and partly-working states.
 pub const WARN: u32 = 0xf2c46b;
 /// Destructive menu rows (`#ff8a8a`, hovered over `#ff6b6b` at 12 %).
@@ -27,27 +27,27 @@ pub const DISCORD_HOVER: u32 = 0x4752c4;
 /// The scrim under dialogs and the palette: this colour at 50 %.
 pub const SCRIM: u32 = 0x0d0a08;
 
-/// Text families: Geist for everything, Bricolage for page, instance and dialog names.
+/// Text families: Geist for compact body text, Pixelify Sans for 16-bit Minecraft headings & controls.
 pub const FONT: &str = crate::FONT;
-pub const DISPLAY_FONT: &str = "Bricolage Grotesque Display";
-pub const HEADING_FONT: &str = "Bricolage Grotesque Heading";
+pub const DISPLAY_FONT: &str = crate::PIXEL;
+pub const HEADING_FONT: &str = crate::PIXEL;
 
-/// Corners, in px. No step anywhere: everything is round.
+/// Corners, in px: crisp 16-bit Minecraft square blocks everywhere.
 pub mod radius {
     /// Dialogs.
-    pub const MODAL: f32 = 28.;
+    pub const MODAL: f32 = 2.;
     /// Panels (the sidebar, cards, the tabbed panel).
-    pub const PANEL: f32 = 20.;
+    pub const PANEL: f32 = 2.;
     /// Menus and popovers; choice cards in dialogs.
-    pub const POPOVER: f32 = 16.;
+    pub const POPOVER: f32 = 2.;
     /// The Play group, the big icon buttons, the top bar's tab strip.
-    pub const LARGE: f32 = 14.;
+    pub const LARGE: f32 = 2.;
     /// Rows, chips, fields in dialogs.
-    pub const ROW: f32 = 12.;
+    pub const ROW: f32 = 2.;
     /// Buttons, tabs, small fields, menu rows.
-    pub const CONTROL: f32 = 10.;
+    pub const CONTROL: f32 = 2.;
     /// The sidebar rows' ⋯ button.
-    pub const SMALL: f32 = 9.;
+    pub const SMALL: f32 = 2.;
 }
 
 /// How opaque white text is in each role (the mockup's `text-white/NN`).
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(g.accent, ACCENT);
         assert_eq!(g.accent_soft, mix_oklab(ACCENT, 0xffffff, 0.52));
         assert_eq!(g.base, mix_oklab(ACCENT, 0x1b1612, 0.10));
-        assert!((g.plate_alpha - 0.2668).abs() < 1e-4);
+        assert!((g.plate_alpha - (TINT + (1. - TINT) * 0.22)).abs() < 1e-4);
     }
 
     #[test]

@@ -86,8 +86,9 @@ impl Launcher {
         crate::theme::from_settings(&self.settings, window.appearance())
     }
 
-    /// Picks a launcher theme: the accent picked under the theme left is kept for it, and the
-    /// new one brings back its own (`themes::starting_accent`). The page and its scroll stay.
+    /// Picks a launcher theme: the accent picked under the theme left is kept for it, the new one
+    /// brings back its own (`themes::starting_accent`), and built-in pixel backdrops follow the
+    /// theme automatically unless the player uploaded a custom photo.
     fn pick_theme(&mut self, id: Option<&'static str>) {
         let left = themes::accent_key(self.settings.theme.as_deref()).to_string();
         self.settings
@@ -95,29 +96,41 @@ impl Launcher {
             .insert(left, self.settings.accent);
         self.settings.theme = id.map(str::to_owned);
         self.settings.accent = themes::starting_accent(id, &self.settings.theme_accents);
+        let is_custom = self
+            .settings
+            .background
+            .as_deref()
+            .is_some_and(|b| b.starts_with("background-"));
+        if !is_custom {
+            self.settings.background = Some(
+                themes::default_backdrop_for_theme(id)
+                    .setting_value()
+                    .to_owned(),
+            );
+        }
         self.save_settings();
         self.restyle = true;
     }
 
-    /// Settings' launcher theme: a card for each, drawn in its own colours (a text sample, a
-    /// field and its main button) under the appearance on screen.
+    /// Settings' launcher themes: 3 curated 16-bit Minecraft-style themes (Rusted Metal,
+    /// Grass & Stone, Diamond Cavern), each drawn as a chunky beveled block preview.
     pub(super) fn launcher_theme_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let current = themes::theme(self.settings.theme.as_deref()).map(|th| th.id);
         let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![(
             None,
-            "Horizon",
+            "Rusted Metal",
             themes::HORIZON_DESCRIPTION,
-            theme::night::NIGHT,
+            themes::RUSTY_DROID_NIGHT,
         )];
-        options.extend(themes::THEMES.iter().map(|th| {
+        options.extend(themes::CURATED_THEMES.iter().map(|th| {
             let night = th.palette.copied().unwrap_or(Night {
                 sky: th.sky,
                 ..theme::night::NIGHT
             });
             (Some(th.id), th.name, th.description, night)
         }));
-        let mut cards = div().flex().flex_wrap().gap(px(10.));
+        let mut cards = div().flex().flex_wrap().gap(px(12.));
         for (id, name, about, p) in options {
             let accent = themes::starting_accent(id, &self.settings.theme_accents).rgb();
             let label = horizon_theme::glass::Glass::new(accent, 0., 0.).on_accent;
@@ -127,31 +140,42 @@ impl Launcher {
                 .flex_col()
                 .gap(px(8.))
                 .p(px(10.))
-                .h(px(92.))
-                .rounded(px(10.))
+                .h(px(96.))
+                .rounded(px(2.))
                 .bg(gpui::rgb(p.page))
+                .border_2()
+                .border_color(gpui::black().opacity(0.75))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .font_family(horizon_theme::PIXEL)
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(14.))
                         .text_color(gpui::rgb(p.ink))
-                        .child(tr("Aa Text")),
+                        .child(tr("Aa Blocky")),
                 )
                 .child(
                     div()
                         .h(px(14.))
                         .w_full()
-                        .rounded(px(4.))
-                        .bg(gpui::rgb(theme::night::over(p.card, p.card_alpha, p.page))),
+                        .rounded(px(2.))
+                        .bg(gpui::rgb(theme::night::over(p.card, p.card_alpha, p.page)))
+                        .border_1()
+                        .border_color(gpui::black().opacity(0.55)),
                 )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .h(px(22.))
-                        .w(px(64.))
-                        .rounded(px(6.))
+                        .h(px(24.))
+                        .w(px(72.))
+                        .rounded(px(2.))
                         .bg(gpui::rgb(accent))
+                        .border_2()
+                        .border_b_4()
+                        .border_color(gpui::black().opacity(0.65))
+                        .font_family(horizon_theme::PIXEL)
+                        .font_weight(FontWeight::BOLD)
                         .text_size(px(12.))
                         .text_color(gpui::rgb(label))
                         .child(tr("Play")),
@@ -167,11 +191,17 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .gap(px(6.))
-                .w(px(136.))
-                .p(px(4.))
-                .rounded(px(14.))
+                .w(px(156.))
+                .p(px(6.))
+                .rounded(px(2.))
+                .border_2()
+                .border_color(if chosen {
+                    t.accent
+                } else {
+                    gpui::black().opacity(0.55)
+                })
                 .cursor_pointer()
-                .when(chosen, |d| d.bg(ui::white(0.10)))
+                .when(chosen, |d| d.bg(ui::white(0.12)))
                 .when(!chosen, |d| d.hover(|s| s.bg(ui::white(0.06))))
                 .child(preview)
                 .child(
@@ -181,7 +211,9 @@ impl Launcher {
                         .gap(px(6.))
                         .px(px(4.))
                         .pb(px(2.))
-                        .text_size(px(13.))
+                        .font_family(horizon_theme::PIXEL)
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(14.))
                         .text_color(t.ink)
                         .child(tr(name))
                         .when(chosen, |d| d.child(ui::icon("tick-02", 14., t.accent))),
@@ -205,7 +237,7 @@ impl Launcher {
         }
         let note = Some(
             div()
-                .child(tr("Each theme remembers the accent you pick under it."))
+                .child(tr("Choose from 3 16-bit themes; each pairs with a matching pixel backdrop."))
                 .into_any_element(),
         );
         ui::setting_row_stacked(tr("Theme"), note, cards.into_any_element())

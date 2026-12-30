@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! The glass look's plates (`.hzl-glass` and `.hzl-float` in the mockup): the scene behind,
 //! blurred and saturated, under a little white and the accent's dark violet, with round corners.
 //!
@@ -328,52 +329,52 @@ fn take_retired(p: &mut Pieces) -> Option<Vec<Arc<RenderImage>>> {
     Some(std::mem::take(&mut p.retired))
 }
 
-/// A plate's backdrop with its corners: put it first inside a `relative` element, the content
-/// after it. In performance mode it is a solid colour: no backdrop, no glass.
+/// A plate's backdrop with crisp 16-bit Minecraft beveled block styling: solid textured-feel
+/// stone/iron fill (never leaking Horizon's smooth sunset shader), with a dark pixel outline and
+/// bright top/left bevel highlight.
 pub fn backdrop(kind: Kind, radius: f32) -> AnyElement {
-    // The light look's plates are flat white with no blur: a plain fill draws them exactly (its
-    // image pieces came out missing, the sky showing through the panels).
-    let plain = PIECES.with_borrow(|p| p.solid().then(|| solid_fill(p, kind)));
-    if let Some(colour) = plain {
-        return div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .rounded(px(radius))
-            .bg(colour)
-            .into_any_element();
-    }
-    canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| paint(bounds, kind, Corners::all(px(radius)), window),
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-    .into_any_element()
+    let colour = PIECES.with_borrow(|p| solid_fill(p, kind));
+    let opacity = match kind {
+        Kind::Float => 0.96,
+        Kind::Glass => 0.90,
+    };
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded(px(radius.min(2.)))
+        .bg(colour.opacity(opacity))
+        .border_2()
+        .border_color(gpui::black().opacity(0.75))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(2.))
+                .bg(gpui::white().opacity(0.11)),
+        )
+        .into_any_element()
 }
 
-/// How far a section's corners round at most: sections are grounded in the pane, not cards
-/// floating over it.
-pub const SECTION_RADIUS: f32 = 10.;
+/// Crisp 16-bit Minecraft square section corners.
+pub const SECTION_RADIUS: f32 = 2.;
 
-/// The frame's fill: the top bar and the rail, solid along the window's top and left edges (the
-/// look's plate in the dark, a light plate's white in the light).
+/// The frame's fill: the top bar and the rail, solid along the window's top and left edges.
 pub fn frame_fill() -> gpui::Hsla {
-    PIECES.with_borrow(|p| solid_fill(p, Kind::Glass))
+    PIECES.with_borrow(|p| solid_fill(p, Kind::Glass).opacity(0.94))
 }
 
-/// A section's ground on the scene: the frame's colour, all but opaque, so the scene's shapes
-/// don't show through the controls on it (they read as a second layer fighting the first).
-/// Flat: no blur.
+/// A section's ground over the pixel-art backdrop: dark iron/stone panel that lets the pixel world
+/// stay visible around it while keeping text razor sharp.
 fn section_ground() -> gpui::Hsla {
     PIECES.with_borrow(|p| {
         if p.light {
-            gpui::white().opacity(0.94)
+            gpui::white().opacity(0.92)
         } else {
-            gpui::Hsla::from(rgb(p.look.plate)).opacity(0.95)
+            gpui::Hsla::from(rgb(p.look.plate)).opacity(0.86)
         }
     })
 }
@@ -388,61 +389,55 @@ pub fn content_paint_ack() -> impl IntoElement {
         .size_full()
 }
 
-/// How round the page's corner is where it meets the frame.
-pub const FRAME_RADIUS: f32 = 16.;
+/// Crisp square frame corner (0 px) in 16-bit block style.
+pub const FRAME_RADIUS: f32 = 0.;
 
-/// The frame's inside corner, where the top bar meets the rail: the frame's colour filling the
-/// square of [`FRAME_RADIUS`] outside a quarter circle, so the page's corner is round instead of
-/// cut square. Put it, absolute, at the page's top-left.
+/// The frame's inside corner (no-op when FRAME_RADIUS is 0).
 pub fn fillet() -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        |bounds, (), window, _| {
-            let r = f32::from(bounds.size.width.min(bounds.size.height));
-            if r <= 0. {
-                return;
-            }
-            let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            let at = |dx: f32, dy: f32| gpui::point(px(x + dx), px(y + dy));
-            // A fan from the corner through the arc, centred r in from it.
-            let mut path = gpui::Path::new(at(0., 0.));
-            const STEPS: usize = 16;
-            for i in 0..=STEPS {
-                let a = std::f32::consts::FRAC_PI_2 * i as f32 / STEPS as f32;
-                path.line_to(at(r - r * a.sin(), r - r * a.cos()));
-            }
-            window.paint_path(path, frame_fill());
-        },
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size(px(FRAME_RADIUS))
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size(px(FRAME_RADIUS))
 }
 
-/// A `relative` div for a section of the page: a flat ground over the scene
-/// ([`section_ground`]), its corners at most [`SECTION_RADIUS`]. No outline, no shadow and no
-/// blur, so it lies in the page rather than floating over it.
+/// A `relative` div for a section of the page: crisp 16-bit beveled Minecraft block panel.
 pub fn plate(radius: f32) -> Div {
     let r = radius.min(SECTION_RADIUS);
-    div().relative().rounded(px(r)).bg(section_ground())
-}
-
-/// A `relative` div on the glass itself with `radius` corners: the pane under the launcher, the
-/// rail, and what floats over the page (popovers, dialogs). No outline.
-pub fn glass_plate(radius: f32) -> Div {
     div()
         .relative()
-        .rounded(px(radius))
-        .child(backdrop(Kind::Glass, radius))
+        .rounded(px(r))
+        .bg(section_ground())
+        .border_2()
+        .border_color(gpui::black().opacity(0.68))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(2.))
+                .bg(gpui::white().opacity(0.09)),
+        )
+}
+
+/// A `relative` div on the beveled block panel with square corners: the pane under the launcher,
+/// the rail, and what floats over the page (popovers, dialogs).
+pub fn glass_plate(radius: f32) -> Div {
+    let r = radius.min(SECTION_RADIUS);
+    div()
+        .relative()
+        .rounded(px(r))
+        .child(backdrop(Kind::Glass, r))
 }
 
 /// The same for a menu or popover.
 pub fn float(radius: f32) -> Div {
+    let r = radius.min(SECTION_RADIUS);
     div()
         .relative()
-        .rounded(px(radius))
-        .child(backdrop(Kind::Float, radius))
+        .rounded(px(r))
+        .child(backdrop(Kind::Float, r))
 }
 
 fn build_dark_full_image(

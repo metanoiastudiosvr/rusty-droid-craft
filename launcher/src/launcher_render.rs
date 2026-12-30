@@ -128,6 +128,10 @@ impl Render for Launcher {
             size.height.into(),
             self.page == Page::Play,
         );
+        let backdrop_image = self.home_background().and_then(|path| {
+            self.picture(&path, picture_cache::Look::Fit(self.window_side()), cx)
+        });
+        let has_backdrop_image = backdrop_image.is_some();
         let pushed = Pushed {
             keep,
             performance,
@@ -140,11 +144,13 @@ impl Render for Launcher {
                 side: t.side,
                 sunset,
                 rains,
-                // The sunset is Home's scenery; elsewhere it is dimmed behind the work.
-                dim: sunset && self.page != Page::Play,
+                // The pixel scene is Home's scenery; elsewhere it is dimmed behind the work.
+                dim: (sunset || has_backdrop_image) && self.page != Page::Play,
+                image: backdrop_image,
             },
         };
-        if self.pushed != Some(pushed) {
+        if self.pushed.as_ref() != Some(&pushed) {
+            let back = pushed.back.clone();
             self.pushed = Some(pushed);
             self.scene.update(cx, |scene, cx| {
                 scene.set_performance(performance, cx);
@@ -156,7 +162,7 @@ impl Render for Launcher {
                 self.sky
                     .update(cx, |sky, cx| sky.set(night, size, scale, keep, cx));
             }
-            self.backdrop.update(cx, |b, cx| b.set(pushed.back, cx));
+            self.backdrop.update(cx, |b, cx| b.set(back, cx));
         }
         // Dark: the glass frame over the scene, grounded on one pane; Light keeps the night one
         // over the dawn.
@@ -443,7 +449,7 @@ impl Render for Launcher {
 }
 
 /// What the launcher's frame hands the views behind it (the scene, the rain, the painted sky).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Pushed {
     keep: rain::Keep,
     performance: bool,

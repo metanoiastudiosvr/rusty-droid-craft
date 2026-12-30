@@ -608,11 +608,74 @@ pub const DIAMOND_MINE: Theme = Theme {
     look: Look::Solid,
 };
 
-/// Rusty Droid Craft's default theme description in Settings.
-pub const HORIZON_DESCRIPTION: &str = "Rusty Droid Craft — deepslate, copper & pixel art";
+/// Grass & Stone: vibrant 16-bit Minecraft Overworld grass, mossy cobblestone & oak.
+pub const GRASS_STONE_NIGHT: Night = Night {
+    sky: [0x102214, 0x162f1b, 0x1f4225, 0x2f6333, 0x4b8f40, 0x73c453],
+    page: 0x181f16,
+    side: 0x121810,
+    card: 0x222b1e,
+    card_alpha: 0.90,
+    card_hi: 0x2a3625,
+    card_hi_alpha: 0.94,
+    stroke: 0x7be05b,
+    stroke_alpha: 0.18,
+    rule_alpha: 0.14,
+    ink: 0xf4f9ef,
+    ink_soft: 0xd4e6cc,
+    muted: 0xb2cca9,
+    accent: 0x3c8527,
+    accent_hi: 0x76db54,
+    on_accent: 0xffffff,
+    success: 0x55d967,
+    warn: 0xf5b45a,
+    danger: 0xffa394,
+    dark: true,
+    art: SkyArt {
+        sun: [0xfff4b0, 0xffe066, 0xf2c037],
+        far: 0x2c4f2b,
+        near: 0x192917,
+        cloud: [0x3d5c3b, 0x527a4d, 0x79a86f],
+        lit: [0x4c7846, 0x68a35c, 0x91d17e],
+        shade: 0x1c2b19,
+        star: 0xf4f9ef,
+        mood: Mood::Plain,
+        land: Land::Blocks {
+            grass: [0x4e9e35, 0x397827],
+            leaves: 0x2f6321,
+        },
+    },
+};
 
-/// The launcher themes past the default Rusty Droid Craft look.
-pub const THEMES: [Theme; 12] = [
+pub const GRASS_STONE: Theme = Theme {
+    id: "grass_stone",
+    name: "Grass & Stone",
+    description: "16-bit Minecraft grass, mossy stone & oak",
+    sky: GRASS_STONE_NIGHT.sky,
+    accent: ThemeAccent::Colour(0x3c8527),
+    palette: Some(&GRASS_STONE_NIGHT),
+    look: Look::Glass,
+};
+
+pub const DIAMOND_CAVERN: Theme = Theme {
+    id: "diamond_cavern",
+    name: "Diamond Cavern",
+    description: "Chiseled deepslate & glowing diamond ore",
+    sky: DIAMOND_MINE_NIGHT.sky,
+    accent: ThemeAccent::Colour(0x168496),
+    palette: Some(&DIAMOND_MINE_NIGHT),
+    look: Look::Glass,
+};
+
+/// Rusty Droid Craft's default theme description in Settings (Rusted Metal).
+pub const HORIZON_DESCRIPTION: &str = "Rusted iron, oxidized copper & forge glow";
+
+/// The 2 additional curated 16-bit themes shown alongside default Rusted Metal (3 total).
+pub const CURATED_THEMES: [Theme; 2] = [GRASS_STONE, DIAMOND_CAVERN];
+
+/// All theme definitions (kept for saved-setting compatibility and palette tests).
+pub const THEMES: [Theme; 14] = [
+    GRASS_STONE,
+    DIAMOND_CAVERN,
     RUSTY_DROID,
     DIAMOND_MINE,
     OVERWORLD,
@@ -635,8 +698,8 @@ pub fn accent_key(id: Option<&str>) -> &str {
     theme(id).map_or(HORIZON, |t| t.id)
 }
 
-/// The accent a theme starts with: the one last picked under it, else its own (copper-rust by
-/// default).
+/// The accent a theme starts with: the one last picked under it, else its own (rusted copper-iron
+/// by default).
 pub fn starting_accent(
     id: Option<&str>,
     kept: &std::collections::BTreeMap<String, Accent>,
@@ -651,9 +714,9 @@ pub fn theme(id: Option<&str>) -> Option<&'static Theme> {
     THEMES.iter().find(|t| Some(t.id) == id)
 }
 
-/// The glass look's colour for each of [`Accent::ALL`]: weathered copper-rust first, no AI violet default.
+/// The glass look's colour for each of [`Accent::ALL`]: rusted copper-iron first, no AI violet default.
 pub const SWATCHES: [u32; 7] = [
-    0xa84814, 0x2563eb, 0x0f766e, 0x15803d, 0xc2410c, 0xdc2626, 0xbe185d,
+    0xc2541a, 0x2563eb, 0x0f766e, 0x3c8527, 0xc2410c, 0xdc2626, 0xbe185d,
 ];
 
 /// [`Accent::ALL`]'s names, in its order.
@@ -938,24 +1001,27 @@ pub const SKY_BACKDROP_SETTING: &str = "preset:sky";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PixelBackdrop {
     RustyMine,
-    DeepslateForge,
+    GrassWorld,
     PixelatedRust,
+    DeepslateForge,
     CobbleCopper,
 }
 
 impl PixelBackdrop {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::RustyMine,
-        Self::DeepslateForge,
+        Self::GrassWorld,
         Self::PixelatedRust,
+        Self::DeepslateForge,
         Self::CobbleCopper,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::RustyMine => "rusty_mine",
-            Self::DeepslateForge => "deepslate_forge",
+            Self::GrassWorld => "grass_world",
             Self::PixelatedRust => "pixelated_rust",
+            Self::DeepslateForge => "deepslate_forge",
             Self::CobbleCopper => "cobble_copper",
         }
     }
@@ -963,8 +1029,9 @@ impl PixelBackdrop {
     pub fn label(self) -> &'static str {
         match self {
             Self::RustyMine => "Rusty Mine",
-            Self::DeepslateForge => "Deepslate Forge",
+            Self::GrassWorld => "Grass World",
             Self::PixelatedRust => "Pixelated Rust",
+            Self::DeepslateForge => "Deepslate Forge",
             Self::CobbleCopper => "Cobble & Copper",
         }
     }
@@ -972,8 +1039,9 @@ impl PixelBackdrop {
     pub fn setting_value(self) -> &'static str {
         match self {
             Self::RustyMine => "preset:rusty_mine",
-            Self::DeepslateForge => "preset:deepslate_forge",
+            Self::GrassWorld => "preset:grass_world",
             Self::PixelatedRust => "preset:pixelated_rust",
+            Self::DeepslateForge => "preset:deepslate_forge",
             Self::CobbleCopper => "preset:cobble_copper",
         }
     }
@@ -981,17 +1049,19 @@ impl PixelBackdrop {
     pub fn bytes(self) -> &'static [u8] {
         match self {
             Self::RustyMine => include_bytes!("../assets/rusty_droid/bg_rusty_mine.png"),
-            Self::DeepslateForge => include_bytes!("../assets/rusty_droid/bg_deepslate_forge.png"),
+            Self::GrassWorld => include_bytes!("../assets/rusty_droid/bg_grass_world.png"),
             Self::PixelatedRust => include_bytes!("../assets/rusty_droid/bg_pixelated_rust.png"),
+            Self::DeepslateForge => include_bytes!("../assets/rusty_droid/bg_deepslate_forge.png"),
             Self::CobbleCopper => include_bytes!("../assets/rusty_droid/bg_cobble_copper.png"),
         }
     }
 
     pub fn next(self) -> Self {
         match self {
-            Self::RustyMine => Self::DeepslateForge,
-            Self::DeepslateForge => Self::PixelatedRust,
-            Self::PixelatedRust => Self::CobbleCopper,
+            Self::RustyMine => Self::GrassWorld,
+            Self::GrassWorld => Self::PixelatedRust,
+            Self::PixelatedRust => Self::DeepslateForge,
+            Self::DeepslateForge => Self::CobbleCopper,
             Self::CobbleCopper => Self::RustyMine,
         }
     }
@@ -1001,11 +1071,21 @@ impl PixelBackdrop {
     pub fn from_setting(setting: Option<&str>) -> Option<Self> {
         match setting {
             None | Some("preset:rusty_mine") => Some(Self::RustyMine),
+            Some("preset:grass_world") => Some(Self::GrassWorld),
             Some("preset:deepslate_forge") => Some(Self::DeepslateForge),
             Some("preset:pixelated_rust") => Some(Self::PixelatedRust),
             Some("preset:cobble_copper") => Some(Self::CobbleCopper),
             _ => None,
         }
+    }
+}
+
+/// Matching 16-bit pixel backdrop paired with each of the 3 curated Rusty Droid Craft themes.
+pub fn default_backdrop_for_theme(id: Option<&str>) -> PixelBackdrop {
+    match id {
+        Some("grass_stone") => PixelBackdrop::GrassWorld,
+        Some("diamond_cavern" | "diamond_mine") => PixelBackdrop::DeepslateForge,
+        _ => PixelBackdrop::RustyMine,
     }
 }
 

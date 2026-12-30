@@ -686,7 +686,10 @@ impl Launcher {
             .when(self.narrow(), |d| d.w_full())
             .h(px(TALL))
             .cut_straight()
-            .rounded(px(radius::LARGE));
+            .rounded(px(radius::LARGE))
+            .border_2()
+            .border_b_4()
+            .border_color(gpui::black().opacity(0.65));
         let body = |label: SharedString, icon: &'static str| {
             div()
                 .flex()
@@ -698,9 +701,9 @@ impl Launcher {
                 .pl(px(20.))
                 .pr(px(52.))
                 .whitespace_nowrap()
-                .font_family(horizon_theme::glass::FONT)
-                .text_size(px(18.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_family(horizon_theme::PIXEL)
+                .text_size(px(20.))
+                .font_weight(FontWeight::BOLD)
                 // The glyph leans into the press while the pointer is on Play, and eases back
                 // when it leaves.
                 .child(crate::hover_move(

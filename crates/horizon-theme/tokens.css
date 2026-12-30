@@ -50,21 +50,21 @@
   --night-card-hi: rgba(255, 255, 255, 0.94);
   --night-stroke: rgba(94, 64, 42, 0.12);
   --night-rule: rgba(94, 64, 42, 0.1);
-  --glass-accent: #a84814;
-  --glass-accent-soft: #d6a089;
-  --glass-base: #281b14;
+  --glass-accent: #c2541a;
+  --glass-accent-soft: #e5a78e;
+  --glass-base: #2a1c15;
   --glass-on-accent: #ffffff;
-  --glass-page: #14110f;
-  --glass-live: #4ade80;
+  --glass-page: #161311;
+  --glass-live: #55d967;
   --glass-warn: #f2c46b;
   --glass-danger: #ff8a8a;
-  --glass-plate: rgba(88, 78, 73, 0.267);
-  --glass-blur: 24px;
+  --glass-plate: rgba(83, 72, 66, 0.259);
+  --glass-blur: 4px;
   --font: "Geist", ui-sans-serif, system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   --pixel: "Pixelify Sans", "Geist", ui-sans-serif, sans-serif;
   --night-font: "Bricolage Grotesque", "Geist", ui-sans-serif, sans-serif;
-  --night-display-font: "Bricolage Grotesque Display", "Bricolage Grotesque", ui-sans-serif, sans-serif;
+  --night-display-font: "Pixelify Sans", "Bricolage Grotesque", ui-sans-serif, sans-serif;
   --block-outline: 2px;
   --block-bevel: 2px;
   --block-lip: 4px;
@@ -206,16 +206,16 @@
     --night-card-hi: rgba(47, 38, 32, 0.92);
     --night-stroke: rgba(217, 154, 108, 0.14);
     --night-rule: rgba(217, 154, 108, 0.12);
-    --glass-accent: #a84814;
-    --glass-accent-soft: #d6a089;
-    --glass-base: #281b14;
+    --glass-accent: #c2541a;
+    --glass-accent-soft: #e5a78e;
+    --glass-base: #2a1c15;
     --glass-on-accent: #ffffff;
-    --glass-page: #14110f;
-    --glass-live: #4ade80;
+    --glass-page: #161311;
+    --glass-live: #55d967;
     --glass-warn: #f2c46b;
     --glass-danger: #ff8a8a;
-    --glass-plate: rgba(88, 78, 73, 0.267);
-    --glass-blur: 24px;
+    --glass-plate: rgba(83, 72, 66, 0.259);
+    --glass-blur: 4px;
   }
 }
 
@@ -268,14 +268,14 @@
   --night-card-hi: rgba(47, 38, 32, 0.92);
   --night-stroke: rgba(217, 154, 108, 0.14);
   --night-rule: rgba(217, 154, 108, 0.12);
-  --glass-accent: #a84814;
-  --glass-accent-soft: #d6a089;
-  --glass-base: #281b14;
+  --glass-accent: #c2541a;
+  --glass-accent-soft: #e5a78e;
+  --glass-base: #2a1c15;
   --glass-on-accent: #ffffff;
-  --glass-page: #14110f;
-  --glass-live: #4ade80;
+  --glass-page: #161311;
+  --glass-live: #55d967;
   --glass-warn: #f2c46b;
   --glass-danger: #ff8a8a;
-  --glass-plate: rgba(88, 78, 73, 0.267);
-  --glass-blur: 24px;
+  --glass-plate: rgba(83, 72, 66, 0.259);
+  --glass-blur: 4px;
 }

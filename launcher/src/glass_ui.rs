@@ -535,8 +535,14 @@ pub fn card(id: impl Into<SharedString>, r: f32, t: &Theme) -> Stateful<Div> {
             div()
                 .id(id.clone())
                 .relative()
-                .rounded(px(r))
-                .bg(white(0.035))
+                .rounded(px(r.min(2.)))
+                .bg(if light() {
+                    white(0.06)
+                } else {
+                    gpui::black().opacity(0.42)
+                })
+                .border_2()
+                .border_color(white(0.14))
                 .cursor_pointer(),
             id,
         ),
@@ -1538,34 +1544,32 @@ pub fn button(id: SharedString, label: SharedString, kind: Kind, t: &Theme) -> S
             let accent2 = self::accent2();
             d.cut_straight()
                 .bg(grad(135., color(look.accent), color(accent2)))
+                .border_2()
+                .border_b_4()
+                .border_color(gpui::black().opacity(0.65))
                 .text_color(color(look.on_accent))
-                .font_weight(FontWeight::SEMIBOLD)
-                .shadow(glows(vec![gpui::BoxShadow {
-                    color: color(look.accent).opacity(0.7),
-                    offset: gpui::point(px(0.), px(6.)),
-                    blur_radius: px(22.),
-                    spread_radius: px(-8.),
-                    inset: false,
-                }]))
-                .hover(move |s| {
-                    s.shadow(glows(vec![gpui::BoxShadow {
-                        color: color(look.accent).opacity(0.95),
-                        offset: gpui::point(px(0.), px(12.)),
-                        blur_radius: px(34.),
-                        spread_radius: px(-8.),
-                        inset: false,
-                    }]))
-                })
+                .font_family(horizon_theme::PIXEL)
+                .font_weight(FontWeight::BOLD)
                 .child(sheen(&id, radius::CONTROL))
         }
         Kind::Secondary => d
-            .bg(white(fill::BUTTON))
+            .bg(if light() {
+                white(fill::BUTTON)
+            } else {
+                gpui::black().opacity(0.45)
+            })
+            .border_2()
+            .border_b_4()
+            .border_color(gpui::black().opacity(0.72))
             .text_color(white(ink::FULL))
-            .child(hover_edge(&id, radius::CONTROL, 0.06)),
+            .font_family(horizon_theme::PIXEL)
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(hover_edge(&id, radius::CONTROL, 0.12)),
         Kind::Ghost => d
             .text_color(white(ink::BODY))
+            .font_family(horizon_theme::PIXEL)
             .hover(|s| s.text_color(white(ink::FULL)))
-            .child(hover_edge(&id, radius::CONTROL, 0.06)),
+            .child(hover_edge(&id, radius::CONTROL, 0.08)),
     };
     let face = d.child(div().relative().child(label));
     let face = crate::press_fade(&id, face, move |d, p| {
@@ -1720,8 +1724,8 @@ pub fn pill_tab(
                     .px(px(12.))
                     .rounded(px(radius::CONTROL))
                     .cursor_pointer()
-                    .font_family(horizon_theme::glass::FONT)
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_family(horizon_theme::PIXEL)
+                    .font_weight(FontWeight::BOLD)
                     .text_color(white(if on { ink::FULL } else { ink::BODY }))
                     .when(!on, |d| {
                         d.child(hover_edge(&id, radius::CONTROL, 0.05))

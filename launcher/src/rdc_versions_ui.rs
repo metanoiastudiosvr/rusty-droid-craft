@@ -263,32 +263,30 @@ impl Launcher {
             EngineStatus::AwaitingEnginePort => t.warn,
         };
 
-        let chip_bg = if t.glass {
-            alpha(n.card, 0.72)
-        } else {
-            alpha(n.card, 0.88)
-        };
-        let chip_border = alpha(n.stroke, 0.24);
-        let chip_hover = alpha(n.accent_hi, 0.22);
+        let chip_bg = alpha(n.card, 0.90);
+        let chip_border = gpui::black().opacity(0.75);
+        let chip_hover = alpha(n.accent_hi, 0.28);
 
         let version_btn = div()
             .id("rdc-version-picker-toggle")
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(px(36.))
+            .h(px(38.))
             .px(px(12.))
             .rounded(px(radius::CONTROL))
             .bg(chip_bg)
-            .border_1()
+            .border_2()
+            .border_b_4()
             .border_color(chip_border)
             .cursor_pointer()
             .hover(move |s| s.bg(chip_hover))
-            .child(div().flex_none().size(px(7.)).rounded_full().bg(status_dot_color))
+            .child(div().flex_none().size(px(8.)).bg(status_dot_color))
             .child(
                 div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_family(horizon_theme::PIXEL)
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::BOLD)
                     .text_color(gpui::rgb(n.ink))
                     .child(format!("{version_label}  {chevron}")),
             )
@@ -309,18 +307,20 @@ impl Launcher {
             .flex()
             .items_center()
             .gap(px(6.))
-            .h(px(36.))
+            .h(px(38.))
             .px(px(12.))
             .rounded(px(radius::CONTROL))
             .bg(chip_bg)
-            .border_1()
+            .border_2()
+            .border_b_4()
             .border_color(chip_border)
             .cursor_pointer()
             .hover(move |s| s.bg(chip_hover))
             .child(
                 div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_family(horizon_theme::PIXEL)
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(gpui::rgb(n.ink_soft))
                     .child(bg_label),
             )
