@@ -274,6 +274,9 @@ pub(crate) fn open(cmd: &Command) -> io::Result<()> {
     let game = value("--game-dir")
         .or_else(|| set("HORIZON_HOME"))
         .unwrap_or_else(|| files.join("game"));
+    let home = files.join("home");
+    fs::create_dir_all(&game)?;
+    fs::create_dir_all(&home)?;
     let folder = files.join("play");
     fs::create_dir_all(&folder)?;
     let _ = fs::remove_file(folder.join(ENDED));
@@ -284,7 +287,7 @@ pub(crate) fn open(cmd: &Command) -> io::Result<()> {
     };
     link(files.join("resources"), "resources")?;
     link(game, "game")?;
-    link(files.join("home"), "home")?;
+    link(home, "home")?;
     // The game finds these three in the folder.
     let own = ["--resources", "--game-dir", "--home"];
     let mut lines = Vec::new();

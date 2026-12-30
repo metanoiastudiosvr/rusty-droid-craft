@@ -251,7 +251,13 @@ public final class LauncherActivity extends NativeActivity {
     /** Says in a notification what is worked on; an empty title when it is done. */
     @SuppressWarnings("unused")
     void working(String title, int thousandths) {
-        runOnUiThread(() -> Working.say(this, title, thousandths));
+        runOnUiThread(() -> {
+            try {
+                Working.say(this, title, thousandths);
+            } catch (RuntimeException e) {
+                android.util.Log.w("horizon", "working notification failed", e);
+            }
+        });
     }
 
     @SuppressWarnings("unused")
