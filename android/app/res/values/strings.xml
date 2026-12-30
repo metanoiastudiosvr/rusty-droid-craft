@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rusty Droid Craft</string>
+    <string name="import_with">Add to Rusty Droid Craft</string>
+    <string name="notifications">Downloads and builds</string>
+</resources>

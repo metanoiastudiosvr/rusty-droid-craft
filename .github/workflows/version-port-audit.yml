@@ -1,0 +1,64 @@
+name: version-port-audit
+# Detects future Minecraft Java Edition releases (26.5, 27.0, ...) against the current 26.4.1
+# bundled Horizon engine using JDK 25 and tools/version_port.py.
+on:
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: Minecraft version to audit (leave empty for Mojang's latest release)
+        type: string
+        default: ''
+      include_snapshots:
+        description: Also check Mojang's latest snapshot channel
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Detect latest Mojang releases (26.4.1 -> future)
+        id: detect
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+          with urllib.request.urlopen(url, timeout=15) as r:
+              manifest = json.load(r)
+          latest_release = manifest["latest"]["release"]
+          target = os.environ.get("INPUT_TARGET", "").strip() or latest_release
+          print(f"Latest Mojang release: {latest_release}")
+          print(f"Auditing target:       {target}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"target={target}\n")
+          PY
+        env:
+          INPUT_TARGET: ${{ inputs.target_version }}
+      - name: Run version_port.py detect and map
+        run: |
+          mkdir -p "$RUNNER_TEMP/rdc-versions"
+          HORIZON_VERSIONS="$RUNNER_TEMP/rdc-versions" python3 tools/version_port.py detect ${{ inputs.include_snapshots && '--snapshots' || '' }} || true
+          HORIZON_VERSIONS="$RUNNER_TEMP/rdc-versions" python3 tools/version_port.py prepare "${{ steps.detect.outputs.target }}"
+          HORIZON_VERSIONS="$RUNNER_TEMP/rdc-versions" python3 tools/version_port.py map
+      - name: Upload structured version facts & map
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-port-audit-${{ steps.detect.outputs.target }}
+          path: |
+            ${{ runner.temp }}/rdc-versions/${{ steps.detect.outputs.target }}/facts.json
+            ${{ runner.temp }}/rdc-versions/${{ steps.detect.outputs.target }}/prepared.json
+            ${{ runner.temp }}/rdc-versions/vanilla_map.json
+          if-no-files-found: ignore
+          retention-days: 14
