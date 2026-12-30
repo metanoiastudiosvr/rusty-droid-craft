@@ -279,6 +279,13 @@ impl Launcher {
                     .map(|err| tr(&err).to_string())
             }),
             cert_focus: cx.focus_handle(),
+            msa_id_input: line_edit::LineEdit::new(
+                settings.rdc_msa_client_id.clone().unwrap_or_default(),
+                64,
+                38,
+            ),
+            msa_id_focused: false,
+            msa_id_focus: cx.focus_handle(),
             settings_baseline,
             settings,
             settings_save_error: migration_error.or(consent_error),

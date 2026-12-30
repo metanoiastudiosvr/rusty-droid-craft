@@ -950,7 +950,8 @@ impl Launcher {
                 "reading the sign-in",
                 tr("Reading the sign-in…").into(),
             );
-            let session = if horizon_launcher::developer_offline::enabled(&tag) {
+            let has_account = account::Accounts::load().selected().is_some();
+            let session = if horizon_launcher::developer_offline::enabled(&tag) && !has_account {
                 steps.end_with("offline");
                 Ok(None)
             } else {

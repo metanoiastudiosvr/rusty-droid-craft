@@ -645,6 +645,10 @@ struct Launcher {
     cert_focused: bool,
     cert_error: Option<String>,
     cert_focus: FocusHandle,
+    /// Settings -> Accounts Microsoft Azure App Client ID field for Multiplayer & Realms.
+    msa_id_input: line_edit::LineEdit,
+    msa_id_focused: bool,
+    msa_id_focus: FocusHandle,
     /// Opt-in data collection: the player's answer and Settings' section (`collection`).
     collection: collection::Collection,
     /// Settings' "Connect an AI agent" (`agents_page`).

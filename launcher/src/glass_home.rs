@@ -137,10 +137,10 @@ impl Launcher {
         .mt(px(32.))
         .gap(px(ACTION_GAP))
         .child(buttons)
-        // Android's game plays alone.
-        .when(!crate::touch_page::wanted() && !self.narrow(), |d| {
-            d.child(self.glass_join_friend(tag, slot, cx))
-        })
+        .when(
+            !self.narrow() && (!crate::touch_page::wanted() || self.accounts.selected().is_some()),
+            |d| d.child(self.glass_join_friend(tag, slot, cx)),
+        )
         .child(live_room(&self.rooms, ACTIONS_ROOM));
         div()
             .flex()

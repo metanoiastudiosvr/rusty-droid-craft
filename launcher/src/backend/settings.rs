@@ -207,6 +207,10 @@ pub struct Settings {
     /// Whether the Rusty Droid Craft Version Picker includes 26.3+ snapshots/pre-releases.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rdc_show_snapshots: bool,
+    /// Optional user-configured Microsoft Azure App Client ID (Mojang-approved) for Multiplayer
+    /// and Minecraft Realms sign-in on Android and custom builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdc_msa_client_id: Option<String>,
 }
 
 /// Writes `bytes` to `path`, owner-only on Unix (`0600`): `settings.json` can hold a proxy's

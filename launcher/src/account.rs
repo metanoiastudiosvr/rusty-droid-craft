@@ -46,14 +46,23 @@ pub const RENEW_AHEAD: u64 = 6 * 3600;
 /// Play, never the running game.
 const OWNERSHIP_TRUSTED: u64 = 24 * 3600;
 
-/// The configured Azure app, if any: the run-time variable wins over the build-time one, and an
-/// empty value means none.
+/// The configured Azure app, if any: the run-time variable wins over the build-time one and the
+/// user-saved Settings value; an explicitly empty run-time variable means none.
 pub fn client_id() -> Option<String> {
-    std::env::var("HORIZON_MSA_CLIENT_ID")
-        .ok()
-        .or_else(|| option_env!("HORIZON_MSA_CLIENT_ID").map(str::to_owned))
-        .map(|id| id.trim().to_owned())
+    if let Ok(env_id) = std::env::var("HORIZON_MSA_CLIENT_ID") {
+        let trimmed = env_id.trim();
+        return (!trimmed.is_empty()).then(|| trimmed.to_owned());
+    }
+    option_env!("HORIZON_MSA_CLIENT_ID")
+        .map(str::trim)
         .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            crate::backend::Settings::load()
+                .rdc_msa_client_id
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+        })
 }
 
 /// Where the requests go: the real services, or a mock in tests.
@@ -2363,7 +2372,7 @@ pub fn store() -> &'static dyn SecretStore {
                     FileStore::launcher(),
                 ));
             }
-            #[cfg(all(not(test), target_os = "macos"))]
+            #[cfg(all(not(test), any(target_os = "macos", target_os = "android")))]
             if std::env::var_os("HORIZON_NO_KEYCHAIN").is_none() {
                 return Box::new(FileStore::launcher());
             }

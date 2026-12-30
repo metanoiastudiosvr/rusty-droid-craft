@@ -27,8 +27,6 @@ impl Launcher {
             .home_tab_list(cx)
             .into_iter()
             .filter(|(tab, _)| *tab != HomeTab::Overview)
-            // Android's game plays alone.
-            .filter(|(tab, _)| *tab != HomeTab::Multiplayer || !crate::touch_page::wanted())
             .collect();
         let open = open_tab(tabs.iter().map(|(tab, _)| *tab), self.home_tab);
         // Icons beside the names only where every tab still has the room for both.

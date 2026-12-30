@@ -199,10 +199,138 @@ impl Launcher {
                         .mt(px(12.))
                         .line_height(px(18.))
                         .child(tr(
-                            "Microsoft's own page opens in your browser. Horizon never sees your \
-                             password.",
+                            "Microsoft's own page opens in your browser. Rusty Droid Craft never \
+                             sees your password. Signed-in sessions unlock Multiplayer & Realms.",
                         )),
                 )
             })
+            .child(self.glass_msa_client_id_box(cx))
+    }
+
+    /// Lets the player configure their own Mojang-approved Microsoft Azure App Client ID right on
+    /// Android (or desktop) to unlock Microsoft Sign-In, online Multiplayer, and Minecraft Realms.
+    fn glass_msa_client_id_box(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let focused = self.msa_id_focused;
+        let built_in = option_env!("HORIZON_MSA_CLIENT_ID")
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        let env_override = std::env::var("HORIZON_MSA_CLIENT_ID")
+            .ok()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        let save_id = |this: &mut Self| {
+            let trimmed = this.msa_id_input.text().trim().to_owned();
+            this.settings.rdc_msa_client_id = (!trimmed.is_empty()).then_some(trimmed);
+            this.save_settings();
+        };
+        let field = div()
+            .id("rdc-msa-client-id")
+            .track_focus(&self.msa_id_focus)
+            .child(crate::pad_nav::field(&self.msa_id_focus))
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .h(px(38.))
+            .px(px(12.))
+            .overflow_hidden()
+            .rounded(px(radius::CONTROL))
+            .bg(if focused {
+                white(0.10)
+            } else {
+                white(0.05)
+            })
+            .border_1()
+            .border_color(white(if focused { 0.28 } else { 0.12 }))
+            .font_family(theme::MONO)
+            .text_size(px(12.))
+            .cursor_text()
+            .child(line_edit::content(
+                &self.msa_id_input,
+                &t,
+                focused,
+                false,
+                false,
+                "Paste your Mojang-approved Azure App Client ID (GUID)",
+            ))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.msa_id_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(move |this, ev: &KeyDownEvent, window, cx| {
+                match line_edit::handle(&mut this.msa_id_input, ev, cx) {
+                    line_edit::Key::Pass => return,
+                    line_edit::Key::Enter => {
+                        save_id(this);
+                        window.blur(cx);
+                    }
+                    line_edit::Key::Escape => window.blur(cx),
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.msa_id_input);
+        let save_btn = div()
+            .id("rdc-msa-client-id-save")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(px(38.))
+            .px(px(14.))
+            .rounded(px(radius::CONTROL))
+            .bg(gpui::rgb(t.night.accent))
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.9))
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(gpui::rgb(t.night.on_accent))
+            .child("Save ID")
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                save_id(this);
+                window.blur(cx);
+                cx.notify();
+            }));
+
+        let status = if built_in || env_override {
+            "Azure App Client ID is active from this build's configuration (you can still store an override below)."
+        } else if self
+            .settings
+            .rdc_msa_client_id
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            "Custom Azure App Client ID saved — Sign in with Microsoft above to unlock Multiplayer & Minecraft Realms."
+        } else {
+            "For Multiplayer & Minecraft Realms: register a free Personal Azure App (public client flows on), request Mojang approval at aka.ms/mce-reviewappid, and paste your Client ID here or set HORIZON_MSA_CLIENT_ID in GitHub Actions."
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .mt(px(18.))
+            .pt(px(14.))
+            .border_t_1()
+            .border_color(white(0.08))
+            .child(
+                ui::text(13., FontWeight::SEMIBOLD, ink::FULL)
+                    .child("Multiplayer & Realms · Azure App Client ID"),
+            )
+            .child(
+                ui::text(12., FontWeight::NORMAL, 0.58)
+                    .line_height(px(18.))
+                    .child(status),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(field)
+                    .child(save_btn),
+            )
     }
 }

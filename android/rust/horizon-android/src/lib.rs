@@ -29,10 +29,20 @@ fn android_main(app: AndroidApp) {
         return;
     };
     let path = |name: &str| files.join(name).to_string_lossy().into_owned();
-    // Without an account: a build that signs players in needs its own approved Microsoft client ID
-    // (docs/forking.md), so this one plays single-player worlds only.
-    // What the launcher adds, one to a line: a world to open, for example.
+    // When signed in with a Microsoft account, the launcher passes `--session-file` (and
+    // `HORIZON_SESSION_FILE` / `HORIZON_ACCOUNT_SESSIONS`) so Multiplayer and Minecraft Realms
+    // run natively on Android. Without a session, fall back cleanly to single-player worlds.
     let more = std::fs::read_to_string(files.join("arguments")).unwrap_or_default();
+    let extra_args: Vec<String> = more
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(String::from)
+        .collect();
+    let has_session = extra_args
+        .iter()
+        .any(|arg| arg == "--session-file" || arg.starts_with("--session-file="))
+        || std::env::var_os("HORIZON_SESSION_FILE").is_some_and(|v| !v.is_empty());
     let mut args = vec![
         "--resources".into(),
         path("resources"),
@@ -40,11 +50,15 @@ fn android_main(app: AndroidApp) {
         path("game"),
         "--home".into(),
         path("home"),
-        "--developer-single-player".into(),
     ];
-    let single_player = args.last().cloned();
-    let more = more.lines().map(String::from);
-    args.extend(more.filter(|arg| Some(arg) != single_player.as_ref()));
+    if !has_session {
+        args.push("--developer-single-player".into());
+    }
+    args.extend(
+        extra_args
+            .into_iter()
+            .filter(|arg| arg != "--developer-single-player"),
+    );
     entry::set_args(args);
     java::start(&app);
     controllers::start();

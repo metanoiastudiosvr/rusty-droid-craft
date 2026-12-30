@@ -1107,7 +1107,7 @@ impl Launcher {
             .children(self.glass_account_menu(cx));
 
         // Signing in with Microsoft, while nobody is: the mockup's button.
-        let signs_in = !crate::touch_page::wanted();
+        let signs_in = !crate::touch_page::wanted() || account::client_id().is_some();
         let sign_in = (signs_in && self.accounts.selected().is_none()).then(|| {
             keyboard(
                 div()
@@ -1228,7 +1228,7 @@ impl Launcher {
             ),
             &t,
         );
-        let plays_online = !crate::touch_page::wanted();
+        let plays_online = !crate::touch_page::wanted() || self.accounts.selected().is_some();
         let smp_pill = plays_online.then(|| self.glass_smp_topbar_pill(cx));
         // The build log isn't a top-bar button: it pushed the pages off the bar during a build.
         // It opens from the build card and from each mod's menu.

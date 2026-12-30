@@ -38,7 +38,7 @@ const EVERY_SECTION: [(&str, &str); 11] = [
 /// accounts yet, no version to pick (it is the app's) and no agent beside it.
 fn order() -> &'static [usize] {
     if touch_page::wanted() {
-        &[0, 1, 10, 4, 5, 6, 7, 9]
+        &[0, 1, 2, 10, 4, 5, 6, 7, 9]
     } else {
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     }

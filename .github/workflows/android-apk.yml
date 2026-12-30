@@ -53,6 +53,8 @@ jobs:
           shared-key: rdc-android-apk-${{ inputs.abi || 'arm64-v8a' }}
           cache-on-failure: true
       - name: Build Rusty Droid Craft APK and pluggable engine module
+        env:
+          HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
         run: |
           abi="${{ inputs.abi || 'arm64-v8a' }}"
           sh android/build.sh "$abi"
