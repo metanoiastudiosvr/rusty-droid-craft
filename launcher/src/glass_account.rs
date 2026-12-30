@@ -304,7 +304,7 @@ impl Launcher {
         {
             "Custom Azure App Client ID saved — Sign in with Microsoft above to unlock Multiplayer & Minecraft Realms."
         } else {
-            "For Multiplayer & Minecraft Realms: register a free Personal Azure App (public client flows on), request Mojang approval at aka.ms/mce-reviewappid, and paste your Client ID here or set HORIZON_MSA_CLIENT_ID in GitHub Actions."
+            "Using Rusty Droid Craft's built-in Azure App Client ID (958f29d7-6a46-48b4-9267-a5102e05af08). Sign in above once Mojang approves the App ID, or paste a custom Client ID below to override."
         };
 
         div()

@@ -46,8 +46,13 @@ pub const RENEW_AHEAD: u64 = 6 * 3600;
 /// Play, never the running game.
 const OWNERSHIP_TRUSTED: u64 = 24 * 3600;
 
-/// The configured Azure app, if any: the run-time variable wins over the build-time one and the
-/// user-saved Settings value; an explicitly empty run-time variable means none.
+/// Rusty Droid Craft's own public Microsoft Entra (Azure) App Client ID (submitted to Mojang via
+/// aka.ms/mce-reviewappid; public OAuth client IDs are non-secret).
+pub const DEFAULT_RDC_MSA_CLIENT_ID: &str = "958f29d7-6a46-48b4-9267-a5102e05af08";
+
+/// The configured Azure app, if any: the run-time variable wins over the build-time one, user
+/// Settings override, and Rusty Droid Craft's default registration; an explicitly empty run-time
+/// variable means none.
 pub fn client_id() -> Option<String> {
     if let Ok(env_id) = std::env::var("HORIZON_MSA_CLIENT_ID") {
         let trimmed = env_id.trim();
@@ -63,6 +68,7 @@ pub fn client_id() -> Option<String> {
                 .map(|id| id.trim().to_owned())
                 .filter(|id| !id.is_empty())
         })
+        .or_else(|| Some(DEFAULT_RDC_MSA_CLIENT_ID.to_owned()))
 }
 
 /// Where the requests go: the real services, or a mock in tests.
