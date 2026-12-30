@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
@@ -50,7 +50,7 @@ jobs:
           sh android/build.sh "$abi"
           ls -lh "target/android/rusty-droid-craft-$abi.apk"
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rusty-droid-craft-${{ inputs.abi || 'arm64-v8a' }}
           path: target/android/rusty-droid-craft-*.apk
