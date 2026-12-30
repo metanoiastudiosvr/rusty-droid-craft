@@ -58,7 +58,7 @@ jobs:
         run: |
           abi="${{ inputs.abi || 'arm64-v8a' }}"
           sh android/build.sh "$abi"
-          mc_ver=$(python3 -c 'import json; print(json.load(open("research-lock.json"))["version"])')
+          mc_ver=$(python3 -c 'import json; print(json.load(open("research-lock.json"))["minecraft"]["version"])')
           cp "target/android/stage/apk/lib/$abi/libhorizon_android.so" \
             "target/android/engine-${mc_ver}-${abi}.so"
           ls -lh "target/android/rusty-droid-craft-$abi.apk" "target/android/engine-${mc_ver}-${abi}.so"

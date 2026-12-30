@@ -22,7 +22,7 @@ jobs:
       - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev
+          sudo apt-get install -y libudev-dev libasound2-dev libfontconfig1-dev libssl-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - name: Install pinned Rust toolchain
         run: |
           version=$(cat tools/ci/rust-version)
