@@ -53,6 +53,9 @@ impl Launcher {
         #[cfg(target_os = "android")]
         self.phone_tick(cx);
         let mut changed = self.disk.observe_writes(backend::version_writes());
+        if self.rdc_versions_drain() {
+            changed = true;
+        }
         // A game said which shader API it serves: the packs judged by the launcher's own line
         // while it was asked are judged again.
         let answers = horizon_launcher::game_shader_api::answers();

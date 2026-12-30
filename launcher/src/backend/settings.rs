@@ -200,6 +200,13 @@ pub struct Settings {
     /// A hosted server's port is opened on the router by itself while it runs (`router_port`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub router_port: bool,
+    /// Selected Minecraft version for Rusty Droid Craft (`"26.4.1"`, `"latest"`, `"26.4"`, etc.).
+    /// Unset defaults to the APK's bundled native engine (`26.4.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdc_minecraft_version: Option<String>,
+    /// Whether the Rusty Droid Craft Version Picker includes 26.3+ snapshots/pre-releases.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rdc_show_snapshots: bool,
 }
 
 /// Writes `bytes` to `path`, owner-only on Unix (`0600`): `settings.json` can hold a proxy's

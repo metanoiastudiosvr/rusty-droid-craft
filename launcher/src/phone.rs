@@ -99,7 +99,7 @@ impl Launcher {
                     .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .child(tr("Get the game ready")),
             )
-            .child(line("Horizon needs Minecraft: Java Edition's own files. They are downloaded from Mojang (about 550 MB) and prepared on this phone once. Use Wi-Fi and have about 3 GB free."))
+            .child(line("Rusty Droid Craft needs Minecraft: Java Edition's own files. They are downloaded from Mojang (about 550 MB) and prepared on this phone once. Use Wi-Fi and have about 3 GB free."))
             .child(line("Only continue if you own Minecraft: Java Edition."))
             .child(
                 div()

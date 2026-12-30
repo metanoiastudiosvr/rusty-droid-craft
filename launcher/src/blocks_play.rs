@@ -411,6 +411,7 @@ impl Launcher {
                                 .gap(px(28.))
                                 .child(hero)
                                 .child(actions)
+                                .child(self.rdc_home_strip(cx))
                                 // The preparation's steps right under Play, where the player looks
                                 // after pressing it, not below the fold (arismoko/horizon#666).
                                 .children(steps),

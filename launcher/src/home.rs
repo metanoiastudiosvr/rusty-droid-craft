@@ -372,26 +372,6 @@ impl Launcher {
                         cx.notify();
                     })),
             )
-            .child({
-                let bg_name = format!(
-                    "BG: {}",
-                    horizon_launcher::themes::active_backdrop_label(
-                        self.settings.background.as_deref()
-                    )
-                );
-                action("home-backdrop-cycle", Action::Quiet, &t)
-                    .a11y_name(bg_name.clone())
-                    .child(label(bg_name))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        let next = horizon_launcher::themes::next_backdrop_setting(
-                            this.settings.background.as_deref(),
-                        );
-                        this.settings.background = Some(next.to_owned());
-                        this.background_error = None;
-                        this.save_settings();
-                        cx.notify();
-                    }))
-            })
             .children(folder.map(|home| {
                 action("home-folder", Action::Quiet, &t)
                     .a11y_name(tr("Folder"))

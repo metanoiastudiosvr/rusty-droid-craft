@@ -1,0 +1,42 @@
+name: Rusty Droid Craft Launcher Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Theme & Launcher Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev
+      - name: Install pinned Rust toolchain
+        run: |
+          version=$(cat tools/ci/rust-version)
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rdc-launcher-check
+          workspaces: |
+            . -> target
+            launcher -> launcher/target
+      - name: Test horizon-theme WCAG AA & tokens
+        run: cargo test --locked -p horizon-theme
+      - name: Test launcher version engine & themes
+        run: CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked --manifest-path launcher/Cargo.toml --lib -- rusty_engines themes::tests
+      - name: Type-check launcher binaries
+        run: CARGO_PROFILE_TEST_DEBUG=0 cargo check --locked --manifest-path launcher/Cargo.toml --bins

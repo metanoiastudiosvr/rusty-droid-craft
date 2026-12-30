@@ -225,6 +225,7 @@ impl Launcher {
             notes: Default::default(),
             technical_open: Default::default(),
             picker: glass_home::PickerState::default(),
+            rdc_versions: rdc_versions_ui::RdcVersionsState::new(),
             accent_strip: false,
             look_sliders: Default::default(),
             touch: Default::default(),
@@ -428,6 +429,8 @@ impl Launcher {
             this.held_preview_from_env();
             this.check_held();
             this.fetch_startup_releases();
+            this.rdc_sync_selected_engine();
+            this.rdc_refresh_versions();
             this.mods_auto_update();
             this.fetch_links();
             this.watch_shop(cx);

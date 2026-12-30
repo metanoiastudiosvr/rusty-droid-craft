@@ -565,6 +565,7 @@ impl Launcher {
         if self.pending_build_import.is_some() {
             return;
         }
+        self.rdc_sync_selected_engine();
         self.reconcile_accounts();
         self.deferred_play_after_build = None;
         let id = self

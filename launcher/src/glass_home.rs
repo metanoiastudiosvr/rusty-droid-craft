@@ -164,6 +164,7 @@ impl Launcher {
                 3,
                 actions,
             ))
+            .child(self.rdc_home_strip(cx))
             .children(self.prepare_notice(cx).map(|notice| notice.mt(px(12.))))
             .children(self.held_notice(cx).map(|notice| notice.mt(px(12.))))
             .children(

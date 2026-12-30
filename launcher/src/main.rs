@@ -55,6 +55,7 @@ mod glide;
 mod held_update_dialog;
 mod home;
 mod home_tabs;
+mod rdc_versions_ui;
 mod import_page;
 mod instance_icons;
 mod instance_mods;
@@ -468,6 +469,8 @@ struct Launcher {
     /// Versions cards whose "Technical details" are open.
     technical_open: std::collections::HashSet<String>,
     picker: glass_home::PickerState,
+    /// Rusty Droid Craft multi-version (`26.3+` -> `26.4.1` -> future) picker & pluggable engines.
+    rdc_versions: rdc_versions_ui::RdcVersionsState,
     /// Settings' any-colour swatch shows the hue strip (the glass look).
     accent_strip: bool,
     /// Settings' Glass and Blur sliders (the glass look).
