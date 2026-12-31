@@ -63,11 +63,13 @@ public final class GameActivity extends NativeActivity {
             }
             // The app's touch controls are every instance's.
             File touch = new File(files, TOUCH);
-            new File(instance != null ? instance : files.getPath(), "game").mkdirs();
+            File gameDir = new File(instance != null ? instance : files.getPath(), "game");
+            gameDir.mkdirs();
             if (touch.isFile()) {
-                Files.copy(touch.toPath(), new File(instance != null ? instance : files.getPath(),
-                        "game/" + TOUCH).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(touch.toPath(), new File(gameDir, TOUCH).toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
             }
+            installBundledMods(gameDir);
             String built = getIntent().getStringExtra(BUILT);
             File program = program(files);
             if (built != null) {
@@ -357,6 +359,65 @@ public final class GameActivity extends NativeActivity {
         }
         Files.write(program.toPath(), build.getBytes(StandardCharsets.UTF_8));
         return program;
+    }
+
+    /**
+     * Unpacks bundled WebAssembly mods (currently Restful Mod, {@code mods/restful.hmod}) into
+     * the instance's {@code horizon-mods/} folder on first launch or after an APK update, and
+     * adds {@code mod.restful:true} to {@code horizon-mods.txt} unless the player has already
+     * set an explicit preference (for example, turning it off).
+     */
+    private void installBundledMods(File gameDir) {
+        String build = getApplicationInfo().sourceDir + " "
+                + new File(getApplicationInfo().sourceDir).lastModified();
+        File modsDir = new File(gameDir, "horizon-mods");
+        modsDir.mkdirs();
+        File target = new File(modsDir, "restful.hmod");
+        File stamp = new File(modsDir, ".restful-bundled-stamp");
+        boolean upToDate = false;
+        if (target.isFile() && stamp.isFile()) {
+            try {
+                upToDate = build.equals(new String(
+                        Files.readAllBytes(stamp.toPath()), StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+                upToDate = false;
+            }
+        }
+        if (!upToDate) {
+            try (InputStream in = getAssets().open("mods/restful.hmod")) {
+                File tmp = new File(modsDir, "restful.hmod.tmp");
+                Files.copy(in, tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp.toPath(), target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.write(stamp.toPath(), build.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+                // Bundled mod absent or read-only storage; continue without blocking launch.
+                return;
+            }
+        }
+        File listFile = new File(gameDir, "horizon-mods.txt");
+        try {
+            String existing = listFile.isFile()
+                    ? new String(Files.readAllBytes(listFile.toPath()), StandardCharsets.UTF_8)
+                    : "";
+            boolean configured = false;
+            for (String line : existing.split("\\r?\\n")) {
+                if (line.trim().startsWith("mod.restful:")) {
+                    configured = true;
+                    break;
+                }
+            }
+            if (!configured) {
+                StringBuilder next = new StringBuilder(existing);
+                if (next.length() > 0 && next.charAt(next.length() - 1) != '\n') {
+                    next.append('\n');
+                }
+                next.append("mod.restful:true\n");
+                Files.write(listFile.toPath(), next.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (IOException ignored) {
+            // Best-effort auto-enable.
+        }
     }
 
     @Override

@@ -50,10 +50,15 @@ final class RustyOverlay extends FrameLayout {
     private static final int COL_BORDER = 0xFF0A0807;
     private static final int COL_ACCENT = 0xFFC2541A;
     private static final int COL_ACCENT_HI = 0xFFE67E45;
+    private static final int COL_RESTFUL = 0xFF2B6F6C;
     private static final int COL_GREEN = 0xFF3C8527;
     private static final int COL_DANGER = 0xFFB8382C;
     private static final int COL_INK = 0xFFF7EFE8;
     private static final int COL_INK_SOFT = 0xFFCCB8A8;
+
+    private static final int DRAG_PILL = 0;
+    private static final int DRAG_FBAR = 1;
+    private static final int DRAG_RESTFUL = 2;
 
     private final GameActivity activity;
     private final String instanceFolder;
@@ -65,12 +70,19 @@ final class RustyOverlay extends FrameLayout {
 
     // Floating external pill
     private LinearLayout pillContainer;
+    private TextView restfulPillBtn;
     private TextView fBarPillBtn;
     private final Runnable dimPillTask = () -> {
         if (pillContainer != null && config.pillAutoDim && !isModalOpen()) {
             pillContainer.animate().alpha(0.42f).setDuration(300).start();
         }
     };
+
+    // Floating Restful Mod quick bar (J, H, G, F7, M, C, N)
+    private LinearLayout restfulBarContainer;
+    private LinearLayout restfulBarKeysWrap;
+    private TextView restfulZoomBtn;
+    private boolean zoomLatched = false;
 
     // Floating F1-F12 bar
     private LinearLayout fBarContainer;
@@ -105,12 +117,24 @@ final class RustyOverlay extends FrameLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         buildFloatingPill();
+        buildRestfulBar();
         buildFBar();
+        if (config.restfulBarVisible) {
+            restfulBarContainer.setVisibility(View.VISIBLE);
+        }
         if (config.fBarVisible) {
             fBarContainer.setVisibility(View.VISIBLE);
         }
+        updateRestfulPillVisual();
+        updateFBarPillVisual();
         post(this::repositionFloatingViews);
         schedulePillDim();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        releaseZoomLatch();
+        super.onDetachedFromWindow();
     }
 
     boolean isModalOpen() {
@@ -132,6 +156,7 @@ final class RustyOverlay extends FrameLayout {
 
     void onViewportChanged() {
         post(() -> {
+            rebuildRestfulBarKeys();
             rebuildFBarKeys();
             repositionFloatingViews();
             if (editorView != null) {
@@ -142,6 +167,7 @@ final class RustyOverlay extends FrameLayout {
 
     void openMenu() {
         wakePill();
+        releaseZoomLatch();
         if (editorContainer != null && editorContainer.getVisibility() == View.VISIBLE) {
             closeLayoutEditor(false);
         }
@@ -160,6 +186,44 @@ final class RustyOverlay extends FrameLayout {
             menuScrim.setVisibility(View.GONE);
         }
         schedulePillDim();
+    }
+
+    void toggleRestfulBar() {
+        wakePill();
+        boolean show = restfulBarContainer.getVisibility() != View.VISIBLE;
+        if (!show) {
+            releaseZoomLatch();
+        }
+        config.restfulBarVisible = show;
+        restfulBarContainer.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            rebuildRestfulBarKeys();
+            post(this::repositionFloatingViews);
+        }
+        updateRestfulPillVisual();
+        persistQuietly();
+        schedulePillDim();
+    }
+
+    private void toggleZoomLatch() {
+        zoomLatched = !zoomLatched;
+        host.onSendKey("key.keyboard.c", zoomLatched);
+        updateZoomButtonVisual();
+    }
+
+    private void releaseZoomLatch() {
+        if (zoomLatched) {
+            zoomLatched = false;
+            host.onSendKey("key.keyboard.c", false);
+            updateZoomButtonVisual();
+        }
+    }
+
+    private void updateZoomButtonVisual() {
+        if (restfulZoomBtn == null) return;
+        restfulZoomBtn.setText(zoomLatched ? "Zoom ON" : "Zoom C");
+        restfulZoomBtn.setBackground(pixelBox(zoomLatched ? COL_GREEN : COL_CARD_HI, COL_BORDER, 2));
+        restfulZoomBtn.setTextColor(Color.WHITE);
     }
 
     void toggleFBar() {
@@ -190,7 +254,7 @@ final class RustyOverlay extends FrameLayout {
         // Drag handle grip
         TextView grip = makeLabel("::", 12, COL_INK_SOFT, true);
         grip.setPadding(dp(5), dp(4), dp(5), dp(4));
-        attachDrag(grip, pillContainer, true);
+        attachDrag(grip, pillContainer, DRAG_PILL);
         pillContainer.addView(grip);
 
         // Main Rusty Droid button
@@ -202,26 +266,40 @@ final class RustyOverlay extends FrameLayout {
                 openMenu();
             }
         });
-        attachDragOrClick(rdBtn, pillContainer, true, rdBtn::performClick);
+        attachDragOrClick(rdBtn, pillContainer, DRAG_PILL, rdBtn::performClick);
         pillContainer.addView(rdBtn, marginRight(dp(4)));
+
+        // Dedicated Restful Mod quick bar toggle button
+        restfulPillBtn = makeChip("Restful", COL_CARD_HI, COL_INK, 11);
+        restfulPillBtn.setOnClickListener(v -> toggleRestfulBar());
+        attachDragOrClick(restfulPillBtn, pillContainer, DRAG_PILL, restfulPillBtn::performClick);
+        pillContainer.addView(restfulPillBtn, marginRight(dp(4)));
 
         // Dedicated F1-F12 bar toggle button
         fBarPillBtn = makeChip("F1-12", COL_CARD_HI, COL_INK, 11);
         fBarPillBtn.setOnClickListener(v -> toggleFBar());
-        attachDragOrClick(fBarPillBtn, pillContainer, true, fBarPillBtn::performClick);
+        attachDragOrClick(fBarPillBtn, pillContainer, DRAG_PILL, fBarPillBtn::performClick);
         pillContainer.addView(fBarPillBtn, marginRight(dp(4)));
 
         // Quick Layout Editor button
         TextView editBtn = makeChip("Edit", COL_CARD_HI, COL_INK_SOFT, 11);
         editBtn.setOnClickListener(v -> openLayoutEditor());
-        attachDragOrClick(editBtn, pillContainer, true, editBtn::performClick);
+        attachDragOrClick(editBtn, pillContainer, DRAG_PILL, editBtn::performClick);
         pillContainer.addView(editBtn);
 
+        updateRestfulPillVisual();
         updateFBarPillVisual();
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         addView(pillContainer, lp);
+    }
+
+    private void updateRestfulPillVisual() {
+        if (restfulPillBtn == null) return;
+        boolean on = restfulBarContainer != null && restfulBarContainer.getVisibility() == View.VISIBLE;
+        restfulPillBtn.setBackground(pixelBox(on ? COL_RESTFUL : COL_CARD_HI, COL_BORDER, 2));
+        restfulPillBtn.setTextColor(on ? Color.WHITE : COL_INK);
     }
 
     private void updateFBarPillVisual() {
@@ -247,6 +325,85 @@ final class RustyOverlay extends FrameLayout {
     }
 
     // -------------------------------------------------------------------------
+    // Floating Draggable Restful Mod Quick Bar (J, H, G, F7, M, C, N)
+    // -------------------------------------------------------------------------
+
+    private void buildRestfulBar() {
+        restfulBarContainer = new LinearLayout(activity);
+        restfulBarContainer.setOrientation(LinearLayout.VERTICAL);
+        restfulBarContainer.setBackground(pixelBox(COL_BG_DARK, COL_BORDER, 2));
+        restfulBarContainer.setPadding(dp(6), dp(5), dp(6), dp(5));
+        restfulBarContainer.setVisibility(View.GONE);
+
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView handle = makeLabel(":: RESTFUL", 11, COL_ACCENT_HI, true);
+        handle.setPadding(dp(4), dp(2), dp(8), dp(2));
+        attachDrag(handle, restfulBarContainer, DRAG_RESTFUL);
+        header.addView(handle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView closeBtn = makeChip("X", COL_DANGER, Color.WHITE, 10);
+        closeBtn.setOnClickListener(v -> toggleRestfulBar());
+        header.addView(closeBtn);
+
+        restfulBarContainer.addView(header, marginBottom(dp(5)));
+
+        restfulBarKeysWrap = new LinearLayout(activity);
+        restfulBarKeysWrap.setOrientation(LinearLayout.VERTICAL);
+        restfulBarContainer.addView(restfulBarKeysWrap);
+
+        rebuildRestfulBarKeys();
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addView(restfulBarContainer, lp);
+    }
+
+    private void rebuildRestfulBarKeys() {
+        if (restfulBarKeysWrap == null) return;
+        restfulBarKeysWrap.removeAllViews();
+        restfulZoomBtn = null;
+        int widthPx = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        // Portrait cover screen -> 2 compact rows (4 + 3); unfolded Z Fold 8 / landscape -> 1 row of 7.
+        int cols = (widthPx / dp) < 560 ? 4 : 7;
+        String[][] buttons = {
+            {"Menu J", "key.keyboard.j"},
+            {"Waypoints H", "key.keyboard.h"},
+            {"Coords G", "key.keyboard.g"},
+            {"Lights F7", "key.keyboard.f7"},
+            {"Map M", "key.keyboard.m"},
+            {"Zoom C", "key.keyboard.c"},
+            {"Noclip N", "key.keyboard.n"}
+        };
+        LinearLayout row = null;
+        for (int i = 0; i < buttons.length; i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                restfulBarKeysWrap.addView(row, i > 0 ? marginTop(dp(4)) : new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            String label = buttons[i][0];
+            String token = buttons[i][1];
+            int bg = i == 0 ? COL_ACCENT : COL_CARD_HI;
+            TextView keyBtn = makeKeyButton(label, bg);
+            keyBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+            if ("key.keyboard.c".equals(token)) {
+                // Restful Zoom checks host.is_down(ZOOM): toggle-hold so players can aim with their thumb while zoomed.
+                restfulZoomBtn = keyBtn;
+                updateZoomButtonVisual();
+                keyBtn.setOnClickListener(v -> toggleZoomLatch());
+            } else {
+                attachKeyHold(keyBtn, token);
+            }
+            boolean lastInRow = (i % cols == cols - 1) || (i == buttons.length - 1);
+            row.addView(keyBtn, lastInRow ? new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) : marginRight(dp(4)));
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Floating Draggable F1–F12 Function Keys + F3 Combos Bar
     // -------------------------------------------------------------------------
 
@@ -263,7 +420,7 @@ final class RustyOverlay extends FrameLayout {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView handle = makeLabel(":: F1-F12", 11, COL_ACCENT_HI, true);
         handle.setPadding(dp(4), dp(2), dp(8), dp(2));
-        attachDrag(handle, fBarContainer, false);
+        attachDrag(handle, fBarContainer, DRAG_FBAR);
         header.addView(handle);
 
         TextView combosToggle = makeChip("F3 Combos", COL_CARD_HI, COL_INK_SOFT, 10);
@@ -387,6 +544,14 @@ final class RustyOverlay extends FrameLayout {
             float py = Math.max(dp(4), Math.min(h - ph - dp(4), config.pillY * h));
             pillContainer.setX(px);
             pillContainer.setY(py);
+        }
+        if (restfulBarContainer != null && restfulBarContainer.getVisibility() == View.VISIBLE) {
+            int rw = restfulBarContainer.getWidth();
+            int rh = restfulBarContainer.getHeight();
+            float rx = Math.max(dp(4), Math.min(w - rw - dp(4), config.restfulBarX * w - rw * 0.5f));
+            float ry = Math.max(dp(4), Math.min(h - rh - dp(4), config.restfulBarY * h));
+            restfulBarContainer.setX(rx);
+            restfulBarContainer.setY(ry);
         }
         if (fBarContainer != null && fBarContainer.getVisibility() == View.VISIBLE) {
             int fw = fBarContainer.getWidth();
@@ -701,6 +866,40 @@ final class RustyOverlay extends FrameLayout {
     }
 
     private void renderQuickToolsTab() {
+        menuContentHost.addView(makeSectionHeader("RESTFUL MOD (BUNDLED)"));
+        addQuickAction("Toggle Floating Restful Bar (J / H / G / F7 / M / C / N)", () -> {
+            toggleRestfulBar();
+            closeMenu();
+        });
+        addQuickAction("Open Restful Menu (J)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.j");
+        });
+        addQuickAction("Open Waypoints (H)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.h");
+        });
+        addQuickAction("Share Coords to Chat (G)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.g");
+        });
+        addQuickAction("Toggle Spawn Light Overlay (F7)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.f7");
+        });
+        addQuickAction("Toggle Minimap (M)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.m");
+        });
+        addQuickAction(zoomLatched ? "Release Zoom (C)" : "Toggle Zoom (C)", () -> {
+            closeMenu();
+            toggleZoomLatch();
+        });
+        addQuickAction("Toggle Noclip (N)", () -> {
+            closeMenu();
+            tapKey("key.keyboard.n");
+        });
+
         menuContentHost.addView(makeSectionHeader("IN-GAME QUICK ACTIONS"));
         addQuickAction("Toggle F1–F12 Function Keys Bar", () -> {
             toggleFBar();
@@ -883,6 +1082,7 @@ final class RustyOverlay extends FrameLayout {
     void openLayoutEditor() {
         closeMenu();
         wakePill();
+        releaseZoomLatch();
         config = TouchConfig.load(activity, instanceFolder);
         if (editorContainer == null) {
             buildLayoutEditor();
@@ -904,6 +1104,7 @@ final class RustyOverlay extends FrameLayout {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         pillContainer.setVisibility(View.GONE);
+        restfulBarContainer.setVisibility(View.GONE);
         fBarContainer.setVisibility(View.GONE);
         editorContainer.setVisibility(View.VISIBLE);
         refreshEditorInspector();
@@ -920,6 +1121,9 @@ final class RustyOverlay extends FrameLayout {
             editorContainer.setVisibility(View.GONE);
         }
         pillContainer.setVisibility(View.VISIBLE);
+        if (config.restfulBarVisible) {
+            restfulBarContainer.setVisibility(View.VISIBLE);
+        }
         if (config.fBarVisible) {
             fBarContainer.setVisibility(View.VISIBLE);
         }
@@ -1104,12 +1308,12 @@ final class RustyOverlay extends FrameLayout {
     // Drag Helpers & 16-Bit UI Builders
     // -------------------------------------------------------------------------
 
-    private void attachDrag(View handle, View target, boolean isPill) {
+    private void attachDrag(View handle, View target, int dragTarget) {
         final float[] start = new float[4];
         handle.setOnTouchListener((v, ev) -> {
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                if (isPill) wakePill();
+                if (dragTarget == DRAG_PILL) wakePill();
                 start[0] = ev.getRawX();
                 start[1] = ev.getRawY();
                 start[2] = target.getX();
@@ -1118,12 +1322,14 @@ final class RustyOverlay extends FrameLayout {
             }
             if (action == MotionEvent.ACTION_MOVE) {
                 moveClamped(target, start[2] + (ev.getRawX() - start[0]),
-                        start[3] + (ev.getRawY() - start[1]), isPill);
+                        start[3] + (ev.getRawY() - start[1]), dragTarget);
                 return true;
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (isPill) {
+                if (dragTarget == DRAG_PILL || dragTarget == DRAG_RESTFUL) {
                     persistQuietly();
+                }
+                if (dragTarget == DRAG_PILL) {
                     schedulePillDim();
                 }
                 return true;
@@ -1132,14 +1338,14 @@ final class RustyOverlay extends FrameLayout {
         });
     }
 
-    private void attachDragOrClick(View view, View target, boolean isPill, Runnable onClick) {
+    private void attachDragOrClick(View view, View target, int dragTarget, Runnable onClick) {
         final float[] start = new float[4];
         final boolean[] moved = new boolean[1];
         final float slop = dp(8);
         view.setOnTouchListener((v, ev) -> {
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                if (isPill) wakePill();
+                if (dragTarget == DRAG_PILL) wakePill();
                 start[0] = ev.getRawX();
                 start[1] = ev.getRawY();
                 start[2] = target.getX();
@@ -1154,28 +1360,28 @@ final class RustyOverlay extends FrameLayout {
                     moved[0] = true;
                 }
                 if (moved[0]) {
-                    moveClamped(target, start[2] + dx, start[3] + dy, isPill);
+                    moveClamped(target, start[2] + dx, start[3] + dy, dragTarget);
                 }
                 return true;
             }
             if (action == MotionEvent.ACTION_UP) {
                 if (moved[0]) {
-                    if (isPill) persistQuietly();
+                    if (dragTarget == DRAG_PILL || dragTarget == DRAG_RESTFUL) persistQuietly();
                 } else {
                     onClick.run();
                 }
-                if (isPill) schedulePillDim();
+                if (dragTarget == DRAG_PILL) schedulePillDim();
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
-                if (isPill) schedulePillDim();
+                if (dragTarget == DRAG_PILL) schedulePillDim();
                 return true;
             }
             return false;
         });
     }
 
-    private void moveClamped(View target, float nx, float ny, boolean isPill) {
+    private void moveClamped(View target, float nx, float ny, int dragTarget) {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
@@ -1183,9 +1389,12 @@ final class RustyOverlay extends FrameLayout {
         float clampedY = Math.max(dp(4), Math.min(h - target.getHeight() - dp(4), ny));
         target.setX(clampedX);
         target.setY(clampedY);
-        if (isPill) {
+        if (dragTarget == DRAG_PILL) {
             config.pillX = clampedX / w;
             config.pillY = clampedY / h;
+        } else if (dragTarget == DRAG_RESTFUL) {
+            config.restfulBarX = (clampedX + target.getWidth() * 0.5f) / w;
+            config.restfulBarY = clampedY / h;
         } else {
             fBarX = (clampedX + target.getWidth() * 0.5f) / w;
             fBarY = clampedY / h;

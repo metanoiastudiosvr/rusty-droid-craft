@@ -502,6 +502,7 @@ impl Game<'_> {
             if let Some(action) = token.strip_prefix("action:") {
                 self.touch_action(action, down);
             } else if let Some(key) = horizon_client::keybinds::key_code(&token) {
+                self.socket_key_input(key, if down { "down" } else { "up" });
                 for mapped in self.settings.keys.translate_all(key) {
                     let result = match mapped {
                         Ok(k) => self.touch_mapped_key(k, down),
@@ -541,7 +542,7 @@ impl Game<'_> {
     }
 
     /// Drains events sent from Android's external Rusty Droid overlay (live touch layout reloads,
-    /// F1–F12 keys, F3 debug combos, and quick keys) without deactivating touch controls.
+    /// F1–F12 keys, F3 debug combos, and mod/quick keys) without deactivating touch controls.
     fn drain_overlay_events(&mut self) {
         use horizon_client::android_overlay::{self, OverlayEvent};
         use horizon_client::debug_keys::KeyAction;
@@ -587,6 +588,7 @@ impl Game<'_> {
                         }
                         if key == KeyCode::Escape {
                             let _ = self.key_pressed(KeyCode::Escape, KeyCode::Escape);
+                            self.socket_key_input(key, "down");
                             continue;
                         }
                     } else {
@@ -595,6 +597,7 @@ impl Game<'_> {
                             continue;
                         }
                     }
+                    self.socket_key_input(key, if down { "down" } else { "up" });
                     for mapped in self.settings.keys.translate_all(key) {
                         let result = match mapped {
                             Ok(k) => self.touch_mapped_key(k, down),

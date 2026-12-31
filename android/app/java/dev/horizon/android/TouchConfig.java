@@ -68,6 +68,13 @@ final class TouchConfig {
     };
 
     static final String[][] PRESET_KEYS = {
+        {"Restful: Menu (J)", "key.keyboard.j", "Menu"},
+        {"Restful: Waypoints (H)", "key.keyboard.h", "Wpt"},
+        {"Restful: Share Coords (G)", "key.keyboard.g", "Coords"},
+        {"Restful: Spawn Lights (F7)", "key.keyboard.f7", "Lights"},
+        {"Restful: Minimap (M)", "key.keyboard.m", "Map"},
+        {"Restful: Zoom (C)", "key.keyboard.c", "Zoom"},
+        {"Restful: Noclip (N)", "key.keyboard.n", "Noclip"},
         {"Drop Item (Q)", "action:key.drop", "Drop"},
         {"Swap Hands (F)", "action:key.swapOffhand", "Swap"},
         {"Player List (Tab)", "action:key.playerlist", "Tab"},
@@ -82,28 +89,22 @@ final class TouchConfig {
         {"Screenshot (F2)", "key.keyboard.f2", "F2"},
         {"Debug Screen (F3)", "key.keyboard.f3", "F3"},
         {"Perspective (F5)", "key.keyboard.f5", "F5"},
-        {"Zoom / Key C", "key.keyboard.c", "C"},
         {"Left Shift", "key.keyboard.left.shift", "Shift"},
         {"Left Ctrl", "key.keyboard.left.control", "Ctrl"},
         {"Escape", "key.keyboard.escape", "Esc"},
         {"Space", "key.keyboard.space", "Space"},
-        {"Key R", "key.keyboard.r", "R"},
-        {"Key V", "key.keyboard.v", "V"},
+        {"Key R (Auto Run)", "key.keyboard.r", "Run"},
+        {"Key V (Build Area)", "key.keyboard.v", "Area"},
         {"Key X", "key.keyboard.x", "X"},
         {"Key Z", "key.keyboard.z", "Z"},
-        {"Key M (Map)", "key.keyboard.m", "Map"},
-        {"Key G", "key.keyboard.g", "G"},
-        {"Key H", "key.keyboard.h", "H"},
         {"Key B", "key.keyboard.b", "B"},
         {"Key K", "key.keyboard.k", "K"},
-        {"Key N", "key.keyboard.n", "N"},
         {"Key O", "key.keyboard.o", "O"},
         {"Key P", "key.keyboard.p", "P"},
         {"Key U", "key.keyboard.u", "U"},
         {"Key Y", "key.keyboard.y", "Y"},
         {"F4", "key.keyboard.f4", "F4"},
         {"F6", "key.keyboard.f6", "F6"},
-        {"F7", "key.keyboard.f7", "F7"},
         {"F8", "key.keyboard.f8", "F8"},
         {"F9", "key.keyboard.f9", "F9"},
         {"F10", "key.keyboard.f10", "F10"},
@@ -257,9 +258,12 @@ final class TouchConfig {
 
     // Extra overlay UI preferences persisted neatly in the same JSON (ignored by Rust serde).
     boolean fBarVisible = false;
+    boolean restfulBarVisible = false;
     boolean pillAutoDim = true;
     float pillX = 0.015f;
     float pillY = 0.03f;
+    float restfulBarX = 0.5f;
+    float restfulBarY = 0.14f;
 
     TouchConfig() {
         resetDefaults();
@@ -431,9 +435,12 @@ final class TouchConfig {
             cfg.gyro = o.optBoolean("gyro", cfg.gyro);
             cfg.gyroSpeed = (float) o.optDouble("gyro_speed", cfg.gyroSpeed);
             cfg.fBarVisible = o.optBoolean("rdc_fbar_visible", cfg.fBarVisible);
+            cfg.restfulBarVisible = o.optBoolean("rdc_restful_bar_visible", cfg.restfulBarVisible);
             cfg.pillAutoDim = o.optBoolean("rdc_pill_auto_dim", cfg.pillAutoDim);
             cfg.pillX = (float) o.optDouble("rdc_pill_x", cfg.pillX);
             cfg.pillY = (float) o.optDouble("rdc_pill_y", cfg.pillY);
+            cfg.restfulBarX = (float) o.optDouble("rdc_restful_x", cfg.restfulBarX);
+            cfg.restfulBarY = (float) o.optDouble("rdc_restful_y", cfg.restfulBarY);
 
             JSONArray vis = o.optJSONArray("button_visibility");
             if (vis != null) {
@@ -513,9 +520,12 @@ final class TouchConfig {
             o.put("gyro", gyro);
             o.put("gyro_speed", gyroSpeed);
             o.put("rdc_fbar_visible", fBarVisible);
+            o.put("rdc_restful_bar_visible", restfulBarVisible);
             o.put("rdc_pill_auto_dim", pillAutoDim);
             o.put("rdc_pill_x", pillX);
             o.put("rdc_pill_y", pillY);
+            o.put("rdc_restful_x", restfulBarX);
+            o.put("rdc_restful_y", restfulBarY);
             JSONArray custom = new JSONArray();
             for (int i = 0; i < customButtons.size() && i < MAX_CUSTOM; i++) {
                 custom.put(customButtons.get(i).toJson());

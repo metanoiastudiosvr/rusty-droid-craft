@@ -72,6 +72,12 @@ cp "$parity"/*.java "$stage/apk/assets/setup/$parity/"
 # What the game's WebAssembly mods share.
 cargo run --locked -p cargo-horizon-mod -- wasm-std "$stage/apk/assets/horizon-wasm-std.wasm"
 
+# Bundled WebAssembly mods (e.g. Restful Mod) unpacked into each instance on launch.
+if [ -d android/app/assets ]; then
+    mkdir -p "$stage/apk/assets"
+    cp -R android/app/assets/. "$stage/apk/assets/"
+fi
+
 # The game's commit: the kit's, which must be the game's too.
 git rev-parse HEAD > "$stage/apk/assets/revision.txt"
 kit=${HORIZON_ANDROID_KIT:-}
@@ -101,7 +107,7 @@ javac -nowarn -Xlint:-options --release 11 -cp "$platform" -d "$stage/classes" @
 find "$stage/classes" -name '*.class' > "$stage/class-files"
 "$tools/d8" --release --min-api "$min_sdk" --lib "$platform" --output "$stage/apk" \
     @"$stage/class-files"
-(cd "$stage/apk" && zip -9 -qr -n .xz "$stage/unsigned.apk" .)
+(cd "$stage/apk" && zip -9 -qr -n .xz:.hmod "$stage/unsigned.apk" .)
 
 password=${HORIZON_ANDROID_KEYSTORE_PASSWORD:-android}
 keystore=${HORIZON_ANDROID_KEYSTORE:-}
