@@ -21,7 +21,7 @@ pub use aim::{
 };
 pub use custom::CustomButton;
 pub use draw::label;
-pub use layout::{Control, Mode, Placement, Settings};
+pub use layout::{ButtonStyle, Control, Mode, Placement, Settings};
 
 use crate::gamepad::{Button, PadState};
 use std::collections::BTreeMap;

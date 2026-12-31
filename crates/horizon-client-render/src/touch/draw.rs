@@ -8,7 +8,7 @@
 //! with a short label; the joystick, the D-pad and the tap marker are plain
 //! shapes. No art of its own ships with the game. Custom buttons draw
 //! the same way (see `custom.rs`).
-use super::{Control, Mode, Placement, Role, TouchControls, layout};
+use super::{ButtonStyle, Control, Mode, Placement, Role, TouchControls, layout};
 use crate::gamepad::{Button, PadState};
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use crate::lang;
@@ -16,16 +16,28 @@ use crate::lang;
 const BUTTON: &str = "gui/sprites/widget/button";
 const BUTTON_HELD: &str = "gui/sprites/widget/button_highlighted";
 
+pub(super) fn tinted(tint: u32, opacity: f32) -> u32 {
+    let r = ((tint >> 16) & 0xFF) as u8;
+    let g = ((tint >> 8) & 0xFF) as u8;
+    let b = (tint & 0xFF) as u8;
+    rgba(r, g, b, alpha(opacity))
+}
+
 impl TouchControls {
     /// Draws every visible control, then the tap marker in the tap schemes.
     pub fn draw(&self, b: &mut HudBatch, a: &HudAtlas) {
+        if self.settings.controls_hidden {
+            return;
+        }
         let state = self.state();
+        let style = self.settings.button_style;
+        let tint = self.settings.button_tint;
         for control in Control::ALL {
             if !self.visible(control) {
                 continue;
             }
             let p = self.placement(control);
-            let color = rgba(255, 255, 255, alpha(p.opacity));
+            let color = tinted(tint, p.opacity);
             if control == Control::Move {
                 self.draw_move(b, a, p, &state, color);
                 continue;
@@ -37,7 +49,7 @@ impl TouchControls {
                     .fingers
                     .values()
                     .any(|(_, point)| layout::contains(rect, *point));
-            button(b, a, bounds, &self.label(control), pressed, color);
+            button(b, a, bounds, &self.label(control), pressed, color, style);
         }
         self.draw_custom(b, a);
         if let Some(point) = self.pointer() {
@@ -107,9 +119,10 @@ impl TouchControls {
         let [x, y, size, _] = square(b, center, p.size);
         if self.settings.mode == Mode::Dpad {
             let cell = size / 3.0;
+            let style = self.settings.button_style;
             for ([dx, dy], label, pressed) in dpad(state.left) {
                 let bounds = [x + cell * dx, y + cell * dy, cell, cell];
-                button(b, a, bounds, label, pressed, color);
+                button(b, a, bounds, label, pressed, color, style);
             }
             return;
         }
@@ -183,8 +196,7 @@ pub(super) fn alpha(opacity: f32) -> u8 {
     (opacity.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// A labelled button: the pack's button sprite, or a plain frame when the
-/// pack has none. A held button darkens and its label drops a pixel.
+/// A labelled button in the player's chosen [`ButtonStyle`].
 pub(super) fn button(
     b: &mut HudBatch,
     a: &HudAtlas,
@@ -192,33 +204,84 @@ pub(super) fn button(
     label: &str,
     pressed: bool,
     color: u32,
+    style: ButtonStyle,
 ) {
     let [x, y, w, h] = bounds;
     let [r, g, blue, opacity] = color.to_le_bytes();
-    if a.sprites.contains_key(BUTTON) {
-        let sprite = if pressed && a.sprites.contains_key(BUTTON_HELD) {
-            BUTTON_HELD
-        } else {
-            BUTTON
-        };
-        crate::ui::nine_slice(b, a, sprite, x, y, w, h, color);
-    } else {
-        let fill = if pressed { 150 } else { 90 };
-        b.fill(
-            a,
-            x,
-            y,
-            w,
-            h,
-            rgba(0, 0, 0, (u16::from(opacity) * fill / 255) as u8),
-        );
-        for edge in [
-            [x, y, w, 1.0],
-            [x, y + h - 1.0, w, 1.0],
-            [x, y, 1.0, h],
-            [x + w - 1.0, y, 1.0, h],
-        ] {
-            b.fill(a, edge[0], edge[1], edge[2], edge[3], color);
+    let scale_alpha = |weight: u16| (u16::from(opacity) * weight / 255) as u8;
+    match style {
+        ButtonStyle::Minecraft if a.sprites.contains_key(BUTTON) => {
+            let sprite = if pressed && a.sprites.contains_key(BUTTON_HELD) {
+                BUTTON_HELD
+            } else {
+                BUTTON
+            };
+            crate::ui::nine_slice(b, a, sprite, x, y, w, h, color);
+        }
+        ButtonStyle::RustyPixel => {
+            // 16-bit beveled copper-iron Minecraft block look.
+            let body = if pressed {
+                rgba(194, 84, 26, scale_alpha(230))
+            } else {
+                rgba(46, 38, 33, scale_alpha(215))
+            };
+            b.fill(a, x, y, w, h, body);
+            // Outer dark pixel border (2 px).
+            let border = rgba(12, 9, 7, scale_alpha(240));
+            for edge in [
+                [x, y, w, 1.5],
+                [x, y + h - 2.5, w, 2.5],
+                [x, y, 1.5, h],
+                [x + w - 1.5, y, 1.5, h],
+            ] {
+                b.fill(a, edge[0], edge[1], edge[2], edge[3], border);
+            }
+            // Top & left highlight bevel tinted with the player's chosen accent.
+            let bevel = rgba(r, g, blue, scale_alpha(if pressed { 170 } else { 115 }));
+            b.fill(a, x + 1.5, y + 1.5, (w - 3.0).max(0.0), 1.5, bevel);
+            b.fill(a, x + 1.5, y + 1.5, 1.5, (h - 4.0).max(0.0), bevel);
+        }
+        ButtonStyle::Circle => {
+            let center = [x + w / 2.0, y + h / 2.0];
+            let radius = w.min(h) / 2.0;
+            let fill = if pressed {
+                rgba(r / 2, g / 2, blue / 2, scale_alpha(180))
+            } else {
+                rgba(16, 14, 13, scale_alpha(115))
+            };
+            disc(b, a, center, radius, fill);
+            ring(b, a, center, radius, color);
+        }
+        ButtonStyle::Glass => {
+            let fill = if pressed {
+                rgba(r / 3 + 40, g / 3 + 40, blue / 3 + 40, scale_alpha(185))
+            } else {
+                rgba(22, 20, 26, scale_alpha(135))
+            };
+            b.fill(a, x, y, w, h, fill);
+            let outer = rgba(r, g, blue, scale_alpha(150));
+            for edge in [
+                [x, y, w, 1.0],
+                [x, y + h - 1.0, w, 1.0],
+                [x, y, 1.0, h],
+                [x + w - 1.0, y, 1.0, h],
+            ] {
+                b.fill(a, edge[0], edge[1], edge[2], edge[3], outer);
+            }
+            let sheen = rgba(255, 255, 255, scale_alpha(55));
+            b.fill(a, x + 1.0, y + 1.0, (w - 2.0).max(0.0), (h * 0.25).min(4.0), sheen);
+        }
+        ButtonStyle::Minimal | ButtonStyle::Minecraft => {
+            let fill = if pressed { 150 } else { 90 };
+            b.fill(a, x, y, w, h, rgba(0, 0, 0, scale_alpha(fill)));
+            for edge in [
+                [x, y, w, 1.0],
+                [x, y + h - 1.0, w, 1.0],
+                [x, y, 1.0, h],
+                [x + w - 1.0, y, 1.0, h],
+            ] {
+                b.fill(a, edge[0], edge[1], edge[2], edge[3], color);
+            }
         }
     }
     if label.is_empty() {
@@ -410,7 +473,15 @@ mod tests {
                 unicode: false,
             },
         );
-        button(&mut b, a, bounds, label, pressed, rgba(255, 255, 255, 128));
+        button(
+            &mut b,
+            a,
+            bounds,
+            label,
+            pressed,
+            rgba(255, 255, 255, 128),
+            ButtonStyle::Minecraft,
+        );
         b
     }
 

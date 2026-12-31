@@ -38,6 +38,8 @@ public final class GameActivity extends NativeActivity {
     private ClassLoader builtLoader;
     private Typing typing;
     private Gyro gyro;
+    private RustyOverlay overlay;
+    private boolean keyboardShown;
     private boolean front;
 
     /**
@@ -117,6 +119,36 @@ public final class GameActivity extends NativeActivity {
             }
         });
         addContentView(typing, new ViewGroup.LayoutParams(1, 1));
+        overlay = new RustyOverlay(this, instance, new RustyOverlay.Host() {
+            @Override
+            public void onTouchConfigSaved(TouchConfig cfg) {
+                applyLiveGyro(cfg);
+                safeReloadTouch();
+            }
+
+            @Override
+            public void onSendKey(String token, boolean down) {
+                safeSendKey(token, down);
+            }
+
+            @Override
+            public void onSendF3Combo(char ch) {
+                safeSendF3Combo(ch);
+            }
+
+            @Override
+            public void onToggleKeyboard() {
+                keyboardShown = !keyboardShown;
+                typing.show(keyboardShown);
+            }
+
+            @Override
+            public void onReturnToLauncher() {
+                finish();
+            }
+        });
+        addContentView(overlay, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void applyCutoutMode() {
@@ -136,12 +168,18 @@ public final class GameActivity extends NativeActivity {
         applyCutoutMode();
         getWindow().getAttributes().preferredRefreshRate =
                 LauncherActivity.fastest(getWindowManager().getDefaultDisplay());
+        if (overlay != null) {
+            overlay.onViewportChanged();
+        }
     }
 
     @Override
     public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
         super.onMultiWindowModeChanged(isInMultiWindowMode);
         applyCutoutMode();
+        if (overlay != null) {
+            overlay.onViewportChanged();
+        }
     }
 
     // horizon-android's keyboard.rs: it registers these two before the game asks for a keyboard,
@@ -150,9 +188,52 @@ public final class GameActivity extends NativeActivity {
 
     private static native void enter();
 
+    // horizon-android's overlay.rs: registers these for live touch reloads, F1–F12 keys, and F3 combos.
+    private static native void reloadTouch();
+
+    private static native void sendKey(String token, boolean down);
+
+    private static native void sendF3Combo(char ch);
+
+    private static void safeReloadTouch() {
+        try {
+            reloadTouch();
+        } catch (UnsatisfiedLinkError ignored) {
+            // Engine still initializing; it will read horizon-touch.json when ready.
+        }
+    }
+
+    private static void safeSendKey(String token, boolean down) {
+        try {
+            sendKey(token, down);
+        } catch (UnsatisfiedLinkError ignored) {
+            // Engine still initializing.
+        }
+    }
+
+    private static void safeSendF3Combo(char ch) {
+        try {
+            sendF3Combo(ch);
+        } catch (UnsatisfiedLinkError ignored) {
+            // Engine still initializing.
+        }
+    }
+
+    @SuppressWarnings("unused")
+    void openRustyMenu() {
+        runOnUiThread(() -> {
+            if (overlay != null) {
+                overlay.openMenu();
+            }
+        });
+    }
+
     @SuppressWarnings("unused")
     void keyboard(boolean shown) {
-        runOnUiThread(() -> typing.show(shown));
+        runOnUiThread(() -> {
+            keyboardShown = shown;
+            typing.show(shown);
+        });
     }
 
     // horizon-android's gyro.rs registers the first, then calls the second.
@@ -176,6 +257,19 @@ public final class GameActivity extends NativeActivity {
                 }
             }
         });
+    }
+
+    private void applyLiveGyro(TouchConfig cfg) {
+        if (gyro != null) {
+            gyro.stop();
+            gyro = null;
+        }
+        if (cfg.gyro) {
+            gyro = new Gyro(this, cfg.gyroSpeed, GameActivity::turned);
+            if (front) {
+                gyro.start();
+            }
+        }
     }
 
     @Override
@@ -279,9 +373,13 @@ public final class GameActivity extends NativeActivity {
         }
     }
 
-    /** The game gets Back as Escape from the native input queue; it never closes the activity. */
+    /** Closes any open Rusty Droid overlay first; otherwise the game receives Back as Escape. */
     @Override
-    public void onBackPressed() {}
+    public void onBackPressed() {
+        if (overlay != null && overlay.handleBackPressed()) {
+            return;
+        }
+    }
 
     /**
      * Ends the process: the game returned, or the player swiped the app away, when the world was

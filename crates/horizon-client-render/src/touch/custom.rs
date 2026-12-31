@@ -9,7 +9,7 @@
 //! send shift and the mouse buttons instead, so items can be shift-clicked and
 //! dragged.
 use super::{Control, Role, TouchControls, draw, layout};
-use crate::hud::{HudAtlas, HudBatch, rgba};
+use crate::hud::{HudAtlas, HudBatch};
 use layout::Placement;
 use serde::{Deserialize, Serialize};
 
@@ -116,6 +116,9 @@ impl TouchControls {
 
     /// The custom button under `point`, the last-drawn one first.
     pub fn custom_at(&self, point: [f32; 2]) -> Option<usize> {
+        if self.settings.controls_hidden {
+            return None;
+        }
         (0..self.settings.custom_buttons.len())
             .rev()
             .find(|&i| layout::contains(self.custom_placement(i).rect(self.aspect()), point))
@@ -197,15 +200,20 @@ impl TouchControls {
     }
 
     pub(super) fn draw_custom(&self, b: &mut HudBatch, a: &HudAtlas) {
+        if self.settings.controls_hidden {
+            return;
+        }
+        let style = self.settings.button_style;
+        let tint = self.settings.button_tint;
         for (i, button) in self.settings.custom_buttons.iter().enumerate() {
             let p = self.custom_placement(i);
             if p.opacity <= 0.0 {
                 continue;
             }
             let pressed = self.custom_fingers.values().any(|k| *k == button.key);
-            let color = rgba(255, 255, 255, draw::alpha(p.opacity));
+            let color = draw::tinted(tint, p.opacity);
             let bounds = draw::square(b, p.center, p.size);
-            draw::button(b, a, bounds, &button.label(), pressed, color);
+            draw::button(b, a, bounds, &button.label(), pressed, color, style);
         }
     }
 }

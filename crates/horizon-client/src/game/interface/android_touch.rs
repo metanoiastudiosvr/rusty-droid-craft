@@ -197,6 +197,7 @@ impl Game<'_> {
     /// is open, another device is in charge, or the window lost focus.
     /// Clearing drains held custom keys so nothing sticks across screens.
     pub(super) fn touch_poll_state(&mut self) -> PadState {
+        self.drain_overlay_events();
         let playing = self.title.is_none()
             && self.screen == Screen::Playing
             && !self.screen_over_playing()
@@ -526,7 +527,7 @@ impl Game<'_> {
         if chat {
             let _ = self.key_pressed(KeyCode::KeyT, KeyCode::KeyT);
         }
-        if settings {
+        if settings && !horizon_client::android_overlay::open_menu() {
             self.open_options(false);
         }
         if debug {
@@ -536,6 +537,75 @@ impl Game<'_> {
         }
         if perspective {
             let _ = self.key_pressed(KeyCode::F5, KeyCode::F5);
+        }
+    }
+
+    /// Drains events sent from Android's external Rusty Droid overlay (live touch layout reloads,
+    /// F1–F12 keys, F3 debug combos, and quick keys) without deactivating touch controls.
+    fn drain_overlay_events(&mut self) {
+        use horizon_client::android_overlay::{self, OverlayEvent};
+        use horizon_client::debug_keys::KeyAction;
+
+        let events = android_overlay::take();
+        if events.is_empty() {
+            return;
+        }
+        for event in events {
+            match event {
+                OverlayEvent::ReloadTouch => {
+                    self.touch_settings =
+                        horizon_client_render::touch::Settings::load(&Self::touch_settings_path());
+                    let size = self.play_touch_surface();
+                    self.touch_refresh(size);
+                }
+                OverlayEvent::F3Combo(ch) => {
+                    if let Some(combo) = f3_combo_keycode(ch) {
+                        self.physical_keys.insert(KeyCode::F3);
+                        let _ = self.debug_key(KeyCode::F3, KeyAction::Press);
+                        self.physical_keys.insert(combo);
+                        let _ = self.debug_key(combo, KeyAction::Press);
+                        self.physical_keys.remove(&combo);
+                        let _ = self.debug_key(combo, KeyAction::Release);
+                        self.physical_keys.remove(&KeyCode::F3);
+                        let _ = self.debug_key(KeyCode::F3, KeyAction::Release);
+                    }
+                }
+                OverlayEvent::Key { token, down } => {
+                    if let Some(action) = token.strip_prefix("action:") {
+                        self.touch_action(action, down);
+                        continue;
+                    }
+                    let Some(key) = horizon_client::keybinds::key_code(&token) else {
+                        log::warn!("Horizon: overlay key token {token} names nothing");
+                        continue;
+                    };
+                    self.press_modifier_key(key, down);
+                    if down {
+                        self.physical_keys.insert(key);
+                        if self.debug_key(key, KeyAction::Press) {
+                            continue;
+                        }
+                        if key == KeyCode::Escape {
+                            let _ = self.key_pressed(KeyCode::Escape, KeyCode::Escape);
+                            continue;
+                        }
+                    } else {
+                        self.physical_keys.remove(&key);
+                        if self.debug_key(key, KeyAction::Release) {
+                            continue;
+                        }
+                    }
+                    for mapped in self.settings.keys.translate_all(key) {
+                        let result = match mapped {
+                            Ok(k) => self.touch_mapped_key(k, down),
+                            Err(button) => self.touch_mouse_mapping(button, down, false),
+                        };
+                        if let Err(e) = result {
+                            log::warn!("Horizon: overlay key {token}: {e}");
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -561,6 +631,27 @@ impl Game<'_> {
         self.touch_sync_flags();
         self.touch_play.controls.draw(batch, &self.gui.atlas);
     }
+}
+
+fn f3_combo_keycode(ch: char) -> Option<KeyCode> {
+    Some(match ch.to_ascii_lowercase() {
+        'a' => KeyCode::KeyA,
+        'b' => KeyCode::KeyB,
+        'c' => KeyCode::KeyC,
+        'd' => KeyCode::KeyD,
+        'f' => KeyCode::KeyF,
+        'g' => KeyCode::KeyG,
+        'h' => KeyCode::KeyH,
+        'i' => KeyCode::KeyI,
+        'l' => KeyCode::KeyL,
+        'n' => KeyCode::KeyN,
+        'p' => KeyCode::KeyP,
+        'q' => KeyCode::KeyQ,
+        's' => KeyCode::KeyS,
+        't' => KeyCode::KeyT,
+        '4' => KeyCode::F4,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

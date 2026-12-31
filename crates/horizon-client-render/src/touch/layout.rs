@@ -147,6 +147,33 @@ pub const FOLLOW_SCHEME: u8 = 0;
 pub const SHOWN: u8 = 1;
 pub const HIDDEN: u8 = 2;
 
+/// Visual look of the on-screen touch buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ButtonStyle {
+    /// Classic Minecraft resource-pack stone button sprite.
+    #[default]
+    Minecraft,
+    /// Rusty Droid Craft 16-bit beveled copper-iron pixel block.
+    RustyPixel,
+    /// Clean translucent dark square with crisp 1 px outline.
+    Minimal,
+    /// Smooth circular touch pads with crisp outer ring.
+    Circle,
+    /// Frosted dark tile with soft inner highlight rim.
+    Glass,
+}
+
+impl ButtonStyle {
+    pub const ALL: [Self; 5] = [
+        Self::Minecraft,
+        Self::RustyPixel,
+        Self::Minimal,
+        Self::Circle,
+        Self::Glass,
+    ];
+}
+
 /// The player's touch layout, saved as JSON. Missing fields take their
 /// defaults, so later options can be added without resetting a saved file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -195,6 +222,12 @@ pub struct Settings {
     pub button_scale: f32,
     /// The touch marker's diameter in GUI pixels (16-64).
     pub circle_size: f32,
+    /// Visual style of on-screen touch buttons (Minecraft, Rusty 16-bit, Minimal, Circle, Glass).
+    pub button_style: ButtonStyle,
+    /// RGB tint applied to touch buttons and joystick/D-pad (`0xRRGGBB`, default white `0xFFFFFF`).
+    pub button_tint: u32,
+    /// Master toggle to temporarily hide all on-screen touch controls.
+    pub controls_hidden: bool,
     /// Buttons the player added (at most 32).
     pub custom_buttons: Vec<super::CustomButton>,
 }
@@ -244,6 +277,9 @@ impl Default for Settings {
             dynamic_area_y: 1.0,
             button_scale: 1.0,
             circle_size: 32.0,
+            button_style: ButtonStyle::Minecraft,
+            button_tint: 0xFF_FFFF,
+            controls_hidden: false,
             custom_buttons: Vec::new(),
         }
     }
@@ -297,6 +333,10 @@ impl Settings {
         self.circle_size = finite_or(self.circle_size, 32.0).clamp(16.0, 64.0);
         self.dynamic_area_x = finite_or(self.dynamic_area_x, 0.25).clamp(0.0, 1.0);
         self.dynamic_area_y = finite_or(self.dynamic_area_y, 1.0).clamp(0.0, 1.0);
+        self.button_tint &= 0x00FF_FFFF;
+        if self.button_tint == 0 {
+            self.button_tint = 0xFF_FFFF;
+        }
     }
 
     /// Whether attack and use act on the crosshair rather than on a tap.
@@ -305,6 +345,9 @@ impl Settings {
     }
 
     pub fn visible(&self, c: Control) -> bool {
+        if self.controls_hidden {
+            return false;
+        }
         match self.button_visibility[c as usize] {
             SHOWN => return true,
             HIDDEN => return false,
@@ -418,6 +461,36 @@ mod tests {
         s.sprint_with_joystick = true;
         assert!(!s.visible(Control::Sprint));
         assert!(!s.visible(Control::Offhand));
+    }
+
+    #[test]
+    fn button_style_tint_and_controls_hidden_round_trip() {
+        let mut s = Settings::default();
+        assert_eq!(s.button_style, ButtonStyle::Minecraft);
+        assert_eq!(s.button_tint, 0xFF_FFFF);
+        assert!(!s.controls_hidden);
+
+        s.button_style = ButtonStyle::RustyPixel;
+        s.button_tint = 0xFFE6_7E45;
+        s.controls_hidden = true;
+        s.sanitize();
+        assert_eq!(s.button_tint, 0xE6_7E45);
+        for c in Control::ALL {
+            assert!(!s.visible(c), "controls_hidden must hide {c:?}");
+        }
+
+        let json = serde_json::to_string(&s).unwrap();
+        let parsed: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.button_style, ButtonStyle::RustyPixel);
+        assert_eq!(parsed.button_tint, 0xE6_7E45);
+        assert!(parsed.controls_hidden);
+
+        // Old horizon-touch.json without the new fields still deserializes cleanly.
+        let legacy: Settings = serde_json::from_str(r#"{"mode":"tap"}"#).unwrap();
+        assert_eq!(legacy.mode, Mode::Tap);
+        assert_eq!(legacy.button_style, ButtonStyle::Minecraft);
+        assert_eq!(legacy.button_tint, 0xFF_FFFF);
+        assert!(!legacy.controls_hidden);
     }
 
     #[test]
