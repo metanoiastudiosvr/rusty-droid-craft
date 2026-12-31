@@ -52,16 +52,36 @@ jobs:
         with:
           shared-key: rdc-android-apk-${{ inputs.abi || 'arm64-v8a' }}
           cache-on-failure: true
+      - name: Prepare persistent Android signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.HORIZON_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            ks="$RUNNER_TEMP/rusty-droid-craft-release.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+            chmod 600 "$ks"
+            echo "HORIZON_ANDROID_KEYSTORE=$ks" >> "$GITHUB_ENV"
+            echo "Loaded persistent Android release signing keystore."
+          else
+            echo "No persistent keystore secret set; falling back to ephemeral debug keystore."
+          fi
       - name: Build Rusty Droid Craft APK and pluggable engine module
         env:
           HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
+          HORIZON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.HORIZON_ANDROID_KEYSTORE_PASSWORD }}
+          HORIZON_ANDROID_KEY_ALIAS: ${{ secrets.HORIZON_ANDROID_KEY_ALIAS }}
         run: |
           abi="${{ inputs.abi || 'arm64-v8a' }}"
           sh android/build.sh "$abi"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs \
+            "target/android/rusty-droid-craft-$abi.apk"
           mc_ver=$(python3 -c 'import json; print(json.load(open("research-lock.json"))["minecraft"]["version"])')
           cp "target/android/stage/apk/lib/$abi/libhorizon_android.so" \
             "target/android/engine-${mc_ver}-${abi}.so"
           ls -lh "target/android/rusty-droid-craft-$abi.apk" "target/android/engine-${mc_ver}-${abi}.so"
+      - name: Clean up temporary signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rusty-droid-craft-release.keystore"
       - name: Upload APK and engine artifacts
         uses: actions/upload-artifact@v4
         with:
