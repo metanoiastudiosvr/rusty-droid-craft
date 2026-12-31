@@ -273,7 +273,13 @@ impl Launcher {
         } else {
             sections
         };
-        let wide = self.window_width >= crate::glass_home::COMPACT;
+        let wide = self.window_width >= 640.;
+        let short = self.short_height();
+        let nav_w = if self.window_width >= crate::glass_home::COMPACT {
+            220.
+        } else {
+            176.
+        };
         let items: Vec<Stateful<Div>> = if searching {
             hits.iter()
                 .enumerate()
@@ -328,8 +334,11 @@ impl Launcher {
         let field = self.settings_search_field(&query, cx);
         let nav = if wide {
             card()
+                .id("settings-nav-rail")
                 .flex_none()
-                .w(px(220.))
+                .w(px(nav_w))
+                .max_h_full()
+                .overflow_y_scroll()
                 .gap(px(4.))
                 .child(field.mb(px(6.)))
                 .when(!found, |d| {
@@ -438,10 +447,10 @@ impl Launcher {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .h(px(64.))
+                    .h(px(if short { 44. } else { 64. }))
                     .pr(px(48.))
                     .child(
-                        ui::text(22., FontWeight::SEMIBOLD, ink::FULL)
+                        ui::text(if short { 18. } else { 22. }, FontWeight::SEMIBOLD, ink::FULL)
                             .font_family(horizon_theme::glass::DISPLAY_FONT)
                             .child(tr("Settings").to_string()),
                     ),
@@ -542,6 +551,7 @@ impl Launcher {
         // The dimming fades in and the card rises into place as Settings opens, and the other
         // way as it closes.
         let shown = p.clamp(0., 1.);
+        let short = self.short_height();
         let card = ui::dialog_plate(radius::MODAL)
             .id("settings-card")
             .occlude()
@@ -553,9 +563,9 @@ impl Launcher {
             .w_full()
             .h_full()
             .max_w(px(960.))
-            .max_h(px(660.))
-            .px(px(18.))
-            .pb(px(16.))
+            .when(!short, |d| d.max_h(px(660.)))
+            .px(px(if short { 12. } else { 18. }))
+            .pb(px(if short { 10. } else { 16. }))
             .child(
                 div()
                     .relative()
@@ -565,7 +575,13 @@ impl Launcher {
                     .min_h_0()
                     .child(body),
             )
-            .child(div().absolute().top(px(14.)).right(px(14.)).child(close));
+            .child(
+                div()
+                    .absolute()
+                    .top(px(if short { 6. } else { 14. }))
+                    .right(px(if short { 8. } else { 14. }))
+                    .child(close),
+            );
         div()
             .id("settings-dialog")
             .absolute()
@@ -575,9 +591,9 @@ impl Launcher {
             .flex()
             .items_center()
             .justify_center()
-            // A phone's dialog takes all but a rim.
-            .p(px(if self.window_width < crate::glass_home::COMPACT {
-                8.
+            // A phone or landscape viewport takes all but a tight rim.
+            .p(px(if short || self.window_width < crate::glass_home::COMPACT {
+                6.
             } else {
                 24.
             }))

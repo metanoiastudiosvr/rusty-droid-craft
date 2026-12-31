@@ -66,6 +66,25 @@ impl Launcher {
         self.window_width < frame::NARROW
     }
 
+    /// Whether the viewport is vertically tight (phone landscape or soft keyboard open).
+    pub(super) fn short_height(&self) -> bool {
+        self.window_height > 0. && self.window_height < 520.
+    }
+
+    /// Whether any text input currently has keyboard focus (used on Android to hide bottom chrome
+    /// while typing so content above the soft keyboard stays spacious and readable).
+    pub(super) fn typing_active(&self) -> bool {
+        self.palette.is_some()
+            || self.friend_focused
+            || self.settings_query_focused
+            || self.args_focused
+            || self.proxy_focused
+            || self.cert_focused
+            || self.msa_id_focused
+            || self.mods.focused
+            || self.servers.any_focused()
+    }
+
     /// The head: what Home shows above its tabs. `tag`: the Horizon version it plays (empty for a
     /// Java instance); `prepared`: whether that version's files are ready.
     pub(super) fn glass_home_head(
@@ -74,6 +93,7 @@ impl Launcher {
         prepared: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        let short = self.short_height();
         let java = self.selected_instance().and_then(|i| i.java.clone());
         // Instance settings: the sheet down the right side.
         let settings = |this: &mut Self, cx: &mut Context<Self>| {
@@ -134,7 +154,7 @@ impl Launcher {
             InviteSlot::Below { .. } => div().flex().flex_col().items_start(),
         }
         .relative()
-        .mt(px(32.))
+        .mt(px(if short { 14. } else if self.narrow() { 20. } else { 32. }))
         .gap(px(ACTION_GAP))
         .child(buttons)
         .when(
@@ -146,9 +166,14 @@ impl Launcher {
             .flex()
             .flex_col()
             .min_w_0()
-            .pt(px(
-                if self.narrow() { 36. } else { 64. } - crate::glass::CONTENT_INSET
-            ))
+            .pt(px(if short {
+                8.
+            } else if self.narrow() {
+                24. - crate::glass::CONTENT_INSET
+            } else {
+                64. - crate::glass::CONTENT_INSET
+            }
+            .max(4.)))
             .child(motion::enter(
                 ElementId::named_usize("home-title", self.switches),
                 1,
@@ -284,11 +309,27 @@ impl Launcher {
             44.,
             FontWeight::SEMIBOLD,
         );
+        let short = self.short_height();
+        let logo_size = if short { 42. } else { 56. };
+        let title_size = if short {
+            28.
+        } else if self.narrow() {
+            34.
+        } else {
+            44.
+        };
+        let title_lh = if short {
+            32.
+        } else if self.narrow() {
+            40.
+        } else {
+            48.
+        };
         div()
-            .mt(px(16.))
+            .mt(px(if short { 6. } else { 16. }))
             .flex()
             .items_center()
-            .gap(px(16.))
+            .gap(px(if short { 12. } else { 16. }))
             .min_w_0()
             .child(keyboard(
                 div()
@@ -299,7 +340,7 @@ impl Launcher {
                         this.open_instance_sheet(edit.clone(), glass_sheet::SheetTab::General);
                         cx.notify();
                     }))
-                    .child(self.glass_instance_icon(&instance, 56.)),
+                    .child(self.glass_instance_icon(&instance, logo_size)),
                 &self.theme,
             ))
             .child(
@@ -310,8 +351,8 @@ impl Launcher {
                     .truncate()
                     .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(if self.narrow() { 34. } else { 44. }))
-                    .line_height(px(if self.narrow() { 40. } else { 48. }))
+                    .text_size(px(title_size))
+                    .line_height(px(title_lh))
                     .text_color(white(ink::FULL))
                     // A long name is cut at the header's width: the whole of it on hover.
                     .when(cut, |d| d.tooltip(ui::tip(shown_name.clone())))

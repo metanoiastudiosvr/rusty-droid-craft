@@ -368,6 +368,10 @@ impl Servers {
         }
     }
 
+    pub(super) fn any_focused(&self) -> bool {
+        self.focused.is_some()
+    }
+
     fn status(&self) -> Status {
         self.open
             .as_ref()

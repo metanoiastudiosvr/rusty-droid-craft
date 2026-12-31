@@ -61,11 +61,14 @@ impl Launcher {
         std::mem::take(&mut self.phone.asking)
     }
 
-    /// The question before the first download.
+    /// The question before the first download, eased in and out smoothly.
     pub(super) fn phone_question(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.phone.asking {
+        let p = motion::toward("phone-question", self.phone.asking, motion::POP);
+        if !self.phone.asking && p <= 0.01 {
             return None;
         }
+        let shown = p.clamp(0., 1.);
+        let leaving = !self.phone.asking;
         let t = self.theme;
         let no = button("download-no", "Not now", Kind::Secondary, &t).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
@@ -87,12 +90,16 @@ impl Launcher {
                 .child(tr(text))
         };
         let card = ui::dialog_plate(radius::MODAL)
+            .relative()
+            .top(px(motion::PAGE_RISE * (1. - shown)))
+            .opacity(shown)
             .occlude()
             .flex()
             .flex_col()
             .gap(px(14.))
             .w_full()
             .max_w(px(460.))
+            .max_h_full()
             .p(px(22.))
             .child(
                 ui::text(20., FontWeight::SEMIBOLD, ink::FULL)
@@ -122,16 +129,19 @@ impl Launcher {
                 .flex()
                 .items_center()
                 .justify_center()
-                .p(px(20.))
+                .p(px(16.))
                 .child(
                     div()
                         .absolute()
                         .top_0()
                         .left_0()
                         .size_full()
-                        .bg(ui::scrim().opacity(0.6)),
+                        .bg(ui::scrim().opacity(0.6 * shown)),
                 )
                 .child(card)
+                .when(leaving, |d| {
+                    d.child(div().absolute().top_0().left_0().size_full().occlude())
+                })
                 .into_any_element(),
         )
     }

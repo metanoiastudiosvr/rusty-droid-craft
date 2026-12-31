@@ -566,6 +566,7 @@ impl Launcher {
             .child(buttons.flex_none());
 
         // Centred over the page, as Settings is: the same plate, size and frosted dimming.
+        let short = self.short_height();
         let sheet = ui::dialog_plate(radius::MODAL)
             .id("instance-sheet")
             .occlude()
@@ -574,7 +575,8 @@ impl Launcher {
             .flex_col()
             .w_full()
             .h_full()
-            .when(!narrow, |d| d.max_w(px(WIDTH)).max_h(px(HEIGHT)))
+            .when(!narrow, |d| d.max_w(px(WIDTH)))
+            .when(!narrow && !short, |d| d.max_h(px(HEIGHT)))
             .child(head)
             .child(
                 div()
@@ -582,23 +584,29 @@ impl Launcher {
                     .when(narrow, |d| d.flex_col())
                     .flex_1()
                     .min_h_0()
-                    .gap(px(12.))
-                    .p(px(12.))
+                    .gap(px(if short { 8. } else { 12. }))
+                    .p(px(if short { 8. } else { 12. }))
                     .child(cats)
                     // Its own bar: a long tab (Installation's two pickers open) shows that it scrolls.
                     .child(
                         self.sheet_scroll
                             .wrap(pane, &self.theme)
+                            .relative()
                             .flex_1()
                             .min_w_0()
-                            .min_h_0(),
+                            .min_h_0()
+                            .with_animation(
+                                ElementId::named_usize("sheet-tab-pane", tab as usize),
+                                motion::eased(motion::POP),
+                                |d, p| d.opacity(p).top(px(motion::POP_RISE * (1. - p))),
+                            ),
                     ),
             )
             .child(foot)
             .with_animation(
                 ElementId::named_usize("sheet-in", 0),
-                motion::eased(motion::POP),
-                |d, p| d.opacity(p),
+                motion::eased(motion::PAGE),
+                |d, p| d.opacity(p).top(px(motion::PAGE_RISE * (1. - p))),
             );
         Some(
             div()
@@ -610,9 +618,10 @@ impl Launcher {
                 .flex()
                 .items_center()
                 .justify_center()
-                // On a phone a sheet over all but the top of the screen.
-                .when(narrow, |d| d.pt(px(28.)))
-                .when(!narrow, |d| d.p(px(24.)))
+                // On a phone a sheet over all but the top of the screen; compact rim in landscape.
+                .when(short, |d| d.p(px(6.)))
+                .when(narrow && !short, |d| d.pt(px(20.)).px(px(6.)).pb(px(6.)))
+                .when(!narrow && !short, |d| d.p(px(20.)))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .when(!self.settings.performance(), |d| {

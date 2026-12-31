@@ -620,8 +620,9 @@ struct Launcher {
     friend_code: line_edit::LineEdit,
     friend_focused: bool,
     friend_focus: FocusHandle,
-    /// The window's width at the last frame: Home's head lays out by it, as the mockup's `xl`.
+    /// The window's width and height at the last frame for portrait/landscape responsiveness.
     window_width: f32,
+    window_height: f32,
     /// The window's longer side in points, and the screen's pixels per point: the size pictures
     /// are made at (`picture_cache`).
     window_long_side: f32,

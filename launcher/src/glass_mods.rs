@@ -54,9 +54,11 @@ impl Launcher {
 
     pub(super) fn glass_mods_page(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let instance = self
-            .selected_instance()
-            .map_or_else(|| "Horizon".to_owned(), |i| i.name.clone());
+        let short = self.short_height();
+        let instance = self.selected_instance().map_or_else(
+            || "Rusty Droid Craft".to_owned(),
+            crate::frame::display_instance_name,
+        );
         let head = ui::page_head(
             tr("Mods"),
             trf(
@@ -96,8 +98,8 @@ impl Launcher {
                 .items_end()
                 .justify_between()
                 .gap(px(20.))
-                .pt(px(40. - crate::glass::CONTENT_INSET))
-                .mb(px(28.))
+                .pt(px(if short { 8. } else { 40. - crate::glass::CONTENT_INSET }))
+                .mb(px(if short { 12. } else { 28. }))
                 .child(head.min_w_0())
                 .child(tabs)
         } else {
@@ -105,10 +107,10 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap(px(16.))
+                .gap(px(if short { 10. } else { 16. }))
                 // A phone's top bar names the page.
-                .when(self.narrow(), |d| d.pt(px(4.)).mb(px(12.)))
-                .when(!self.narrow(), |d| {
+                .when(self.narrow() || short, |d| d.pt(px(4.)).mb(px(10.)))
+                .when(!self.narrow() && !short, |d| {
                     d.pt(px(40. - crate::glass::CONTENT_INSET))
                         .mb(px(28.))
                         .child(head.w_full().min_w_0())

@@ -52,22 +52,28 @@ impl Launcher {
             None => self.glass_no_server(cx),
         };
         let status = self.servers.status();
+        let stacked = self.window_width < 880.;
         let side = div()
             .flex()
             .flex_col()
-            .flex_none()
-            .w(px(SIDE))
+            .when(!stacked, |d| d.flex_none().w(px(SIDE)))
+            .when(stacked, |d| d.w_full())
             .gap(px(10.))
             .child(self.glass_server_list(cx))
             .children(open.is_some().then(|| self.glass_addresses(&status, cx)));
-        let mut page = div().flex().flex_col().child(head).child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(10.))
-                .child(main.flex_1().min_w_0())
-                .child(side),
-        );
+        let mut page = div()
+            .flex()
+            .flex_col()
+            .when(!self.narrow() && !self.short_height(), |d| d.child(head))
+            .child(
+                div()
+                    .flex()
+                    .when(stacked, |d| d.flex_col())
+                    .when(!stacked, |d| d.items_start())
+                    .gap(px(10.))
+                    .child(main.when(!stacked, |d| d.flex_1()).w_full().min_w_0())
+                    .child(side),
+            );
         // Sculk's banner right under the server, where it is seen without scrolling past the
         // server's tabs (as before the glass look, under the page's actions).
         page = page.children(self.glass_sculk(cx));

@@ -226,9 +226,10 @@ impl Launcher {
             .and_then(|id| self.instances.list.iter().find(|i| &i.id == id))
             .cloned();
         let kind = d.java.kind;
-        // The phone's one game needs no choice of kind, and its screen no second column.
         let narrow = self.narrow();
-        let aside = (!narrow).then(|| {
+        let short = self.short_height();
+        let single_col = narrow || self.window_width < 900. || short;
+        let aside = (!single_col).then(|| {
             crate::pad_nav::viewport_scope(self.instance_aside(editing.as_ref(), kind, cx))
         });
         let main = self.instance_main(editing.as_ref(), kind, cx);
@@ -249,7 +250,8 @@ impl Launcher {
             .flex()
             .w_full()
             .h_full()
-            .when(!narrow, |d| d.max_w(px(1180.)).max_h(px(820.)))
+            .when(!single_col, |d| d.max_w(px(1180.)).max_h(px(820.)))
+            .when(single_col && !narrow, |d| d.max_w(px(760.)))
             .children(aside)
             .child(main);
         Some(
@@ -262,8 +264,9 @@ impl Launcher {
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(narrow, |d| d.pt(px(28.)))
-                .when(!narrow, |d| d.p(px(24.)))
+                .when(narrow && !short, |d| d.pt(px(20.)).px(px(6.)).pb(px(6.)))
+                .when(short, |d| d.p(px(6.)))
+                .when(!narrow && !short, |d| d.p(px(20.)))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(
@@ -903,7 +906,9 @@ impl Launcher {
     ) -> Div {
         let t = self.theme;
         let narrow = self.narrow();
-        let side = if narrow { 18. } else { 36. };
+        let short = self.short_height();
+        let single_col = narrow || self.window_width < 900. || short;
+        let side = if narrow || short { 16. } else { 36. };
         let Some(d) = self.instances.dialog.as_ref() else {
             return div();
         };
@@ -922,7 +927,11 @@ impl Launcher {
             None => tr("Defaults to the Rust engine; select Vanilla or a Java mod loader explicitly if needed."),
         };
         // The mockup's `clamp(1.6rem, 2.4vw, 2.1rem)`.
-        let size = (self.window_width * 0.024).clamp(25.6, 33.6);
+        let size = if short {
+            20.
+        } else {
+            (self.window_width * 0.024).clamp(24., 33.6)
+        };
         let head = div()
             .flex()
             .flex_none()
@@ -930,8 +939,8 @@ impl Launcher {
             .justify_between()
             .gap(px(16.))
             .px(px(side))
-            .pt(px(if narrow { 20. } else { 32. }))
-            .pb(px(20.))
+            .pt(px(if short { 12. } else if narrow { 20. } else { 32. }))
+            .pb(px(if short { 10. } else { 20. }))
             .child(
                 div()
                     .flex()
@@ -947,11 +956,13 @@ impl Launcher {
                             .text_color(white(ink::FULL))
                             .child(title),
                     )
-                    .child(
-                        ui::text(14., FontWeight::NORMAL, ink::NOTE)
-                            .mt(px(6.))
-                            .child(sub),
-                    ),
+                    .when(!short, |d| {
+                        d.child(
+                            ui::text(14., FontWeight::NORMAL, ink::NOTE)
+                                .mt(px(6.))
+                                .child(sub),
+                        )
+                    }),
             )
             .child(
                 ui::icon_button(
@@ -977,16 +988,16 @@ impl Launcher {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap(px(if narrow { 24. } else { 36. }))
+            .gap(px(if short { 16. } else if narrow { 24. } else { 36. }))
             .px(px(side))
-            .pb(px(32.))
+            .pb(px(if short { 16. } else { 32. }))
             .overflow_y_scroll();
         if let Some(i) = editing {
             body = body.children(self.switch_notice(i));
         } else {
             body = body.child(self.new_entry(cx));
         }
-        if narrow {
+        if single_col {
             let cards = self.engine_kind_cards(editing, kind, cx);
             body = body.child(section(
                 "Engine (defaults to Rust)".into(),

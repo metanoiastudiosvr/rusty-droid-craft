@@ -350,8 +350,19 @@ impl Launcher {
                     .child(bg_btn),
             );
 
-        if self.rdc_versions.picker_open {
-            root = root.child(self.rdc_version_picker_panel(cx));
+        let picker_t = motion::toward(
+            "rdc-version-picker",
+            self.rdc_versions.picker_open,
+            motion::POP,
+        );
+        if self.rdc_versions.picker_open || picker_t > 0.01 {
+            let p = picker_t.clamp(0., 1.);
+            root = root.child(
+                self.rdc_version_picker_panel(cx)
+                    .relative()
+                    .opacity(p)
+                    .top(px(-motion::POP_RISE * (1. - p))),
+            );
         } else if let Some(note) = &self.rdc_versions.status_notice {
             root = root.child(
                 div()

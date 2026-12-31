@@ -61,6 +61,7 @@ impl Render for Launcher {
         self.settings_query_focused = self.settings_query_focus.is_focused(window);
         let size = window.viewport_size();
         self.window_width = f32::from(size.width);
+        self.window_height = f32::from(size.height);
         self.window_long_side = f32::from(size.width).max(f32::from(size.height));
         self.scale_factor = window.scale_factor();
         // On a phone Settings is a page like the others, not a dialog over them.
@@ -107,7 +108,11 @@ impl Render for Launcher {
             self.wardrobe_marks.free_replaced(window);
             self.shop.free_replaced(window);
         }
-        let painted = (!sunset).then(|| {
+        let backdrop_image = self.home_background().and_then(|path| {
+            self.picture(&path, picture_cache::Look::Fit(self.window_side()), cx)
+        });
+        let has_backdrop_image = backdrop_image.is_some();
+        let painted = (!sunset && !has_backdrop_image).then(|| {
             let (night, size) = (t.night, (size.width.into(), size.height.into()));
             // A new blur, size or theme is blurred on a worker; the plates keep the last one
             // until it is ready, so dragging Blur never holds a frame.
@@ -128,10 +133,6 @@ impl Render for Launcher {
             size.height.into(),
             self.page == Page::Play,
         );
-        let backdrop_image = self.home_background().and_then(|path| {
-            self.picture(&path, picture_cache::Look::Fit(self.window_side()), cx)
-        });
-        let has_backdrop_image = backdrop_image.is_some();
         let pushed = Pushed {
             keep,
             performance,

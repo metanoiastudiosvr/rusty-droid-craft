@@ -116,10 +116,11 @@ impl Launcher {
             ),
             HomeTab::Console => self.glass_console(cx).map(IntoElement::into_any_element),
         };
+        let short = self.short_height();
         div()
             .relative()
             // `mt-12` under the head, of which Home's own gap gives 28.
-            .mt(px(20.))
+            .mt(px(if short { 10. } else { 20. }))
             .child(crate::glass::tabbed())
             .child(crate::pad_nav::viewport_scope(
                 div()
@@ -138,14 +139,20 @@ impl Launcher {
             .child(
                 div().relative().p(px(8.)).child(
                     div()
+                        .relative()
                         .flex()
                         .flex_col()
                         .gap(px(12.))
-                        .min_h(px(BODY))
+                        .min_h(px(if short { 180. } else { BODY }))
                         .px(px(4.))
                         .pt(px(8.))
                         .pb(px(4.))
-                        .children(body),
+                        .children(body)
+                        .with_animation(
+                            ElementId::named_usize("home-tab-body", open as usize),
+                            motion::eased(motion::POP),
+                            |d, p| d.opacity(p).top(px(motion::POP_RISE * (1. - p))),
+                        ),
                 ),
             )
     }

@@ -334,6 +334,7 @@ impl Launcher {
             friend_code: line_edit::LineEdit::new(String::new(), 256, 32),
             friend_focused: false,
             window_width: 0.,
+            window_height: 0.,
             window_long_side: 0.,
             scale_factor: 1.,
             friend_focus: cx.focus_handle(),

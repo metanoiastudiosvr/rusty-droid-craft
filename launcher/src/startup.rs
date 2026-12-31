@@ -90,11 +90,13 @@ static ANDROID: std::sync::Mutex<Option<horizon_gpui_android::AndroidApp>> =
 #[cfg(target_os = "android")]
 fn application() -> gpui::Application {
     let app = ANDROID.lock().expect("the app's one start").take();
-    horizon_gpui_android::application(app.expect("started once"), |(width, height), density| {
-        // The dialogs are 640 high and the pages want 400 beside that at least: a phone on its
-        // side, and a narrow one, show everything a little smaller.
-        let fits = (height / 480.).min(width / 380.);
-        density.min(fits).max(density * 0.6)
+    horizon_gpui_android::application(app.expect("started once"), |(width, _height), density| {
+        // Compute logical scale purely from display width and system density — NEVER from height.
+        // When Android's soft keyboard opens (adjustResize), the surface height shrinks by ~45%;
+        // scaling against height shrank the entire UI tiny and snapped cover screens into cramped
+        // wide layouts while typing.
+        let width_fit = width / 360.0;
+        density.min(width_fit).max(density * 0.85)
     })
 }
 

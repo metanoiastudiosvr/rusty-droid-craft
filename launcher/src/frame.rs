@@ -1136,13 +1136,14 @@ impl Launcher {
         );
         // Clean, uncluttered top bar: Rusty Droid Craft brand mark, navigation tabs, search,
         // and player/sign-in controls (no Horizon Sponsor or SMP links).
+        let bar_h = if self.short_height() { 50. } else { 64. };
         div()
             .bg(crate::glass::frame_fill())
             .flex()
             .flex_none()
             .items_center()
             .gap(px(12.))
-            .h(px(64.))
+            .h(px(bar_h))
             .pr(px(MARGIN))
             .child(mark)
             .child(strip)
@@ -1163,6 +1164,7 @@ impl Launcher {
     /// The top of a phone's screen: the drawer or the way back, the page's name, and search.
     /// Home says whose it is itself.
     fn phone_topbar(&self, cx: &mut Context<Self>) -> Div {
+        let short = self.short_height();
         let section = self.settings_open_name();
         let title = section.or_else(|| {
             let mut pages = Page::ALL.into_iter();
@@ -1240,11 +1242,11 @@ impl Launcher {
             .flex_none()
             .items_center()
             .gap(px(6.))
-            .h(px(56.))
+            .h(px(if short { 48. } else { 56. }))
             .px(px(8.))
             .child(lead)
             .child(
-                ui::text(20., FontWeight::SEMIBOLD, ink::FULL)
+                ui::text(if short { 18. } else { 20. }, FontWeight::SEMIBOLD, ink::FULL)
                     .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .flex_1()
                     .min_w_0()
@@ -1296,7 +1298,9 @@ impl Launcher {
     /// A narrow window's pages, along its bottom: the lit pill slides to the open one.
     pub(super) fn bottom_bar(&mut self, cx: &mut Context<Self>) -> Option<Div> {
         const ID: &str = "bottom-bar";
-        if self.window_width >= NARROW {
+        if self.window_width >= NARROW
+            || (crate::touch_page::wanted() && self.typing_active() && self.short_height())
+        {
             return None;
         }
         let settings = (Page::Settings, "Settings", "sliders");

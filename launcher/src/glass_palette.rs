@@ -293,18 +293,47 @@ impl Launcher {
         let size = window.viewport_size();
         let (w, h) = (
             f32::from(size.width).max(self.window_width),
-            f32::from(size.height).max(400.),
+            f32::from(size.height).max(200.),
         );
+        let short = h < 480.;
         let card_w = if touch {
             (w - 24.).min(720.).max(280.)
         } else {
             (w - 32.).min(620.).max(320.)
         };
-        let row_h = if touch { 54. } else { 46. };
-        let field_h = if touch { 56. } else { 50. };
+        let card_pad = if short {
+            10.
+        } else if touch {
+            14.
+        } else {
+            10.
+        };
+        let top_pad = if short {
+            10.
+        } else {
+            (h * 0.08).clamp(20., 76.)
+        };
+        let row_h = if short {
+            46.
+        } else if touch {
+            54.
+        } else {
+            46.
+        };
+        let field_h = if short {
+            48.
+        } else if touch {
+            56.
+        } else {
+            50.
+        };
         let field_text = if touch { 17. } else { 15.5 };
         let row_text = if touch { 16. } else { 14.5 };
         let hint_text = if touch { 13.5 } else { 13. };
+        let list_max_h = (h - top_pad - field_h - card_pad * 2. - 24.)
+            .max(96.)
+            .min(h * 0.62);
+        let focus_t = motion::toward("palette-focus", focused, horizon_theme::QUICK);
 
         let close_btn = ui::icon_button(
             "palette-close",
@@ -331,9 +360,13 @@ impl Launcher {
             .h(px(field_h))
             .px(px(14.))
             .rounded(px(horizon_theme::glass::radius::CONTROL))
-            .bg(white(0.06))
-            .border_1()
-            .border_color(gpui::black().opacity(0.55))
+            .bg(white(0.06 + 0.04 * focus_t))
+            .border_2()
+            .border_color(if focus_t > 0.05 {
+                ui::color(self.look.accent).opacity(0.4 + 0.55 * focus_t)
+            } else {
+                gpui::black().opacity(0.55)
+            })
             .cursor_text()
             .font_family(horizon_theme::glass::FONT)
             .text_size(px(field_text))
@@ -389,8 +422,8 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .pt(px(10.))
-            .max_h(px((h * 0.60).max(240.)))
+            .pt(px(8.))
+            .max_h(px(list_max_h))
             .overflow_y_scroll();
         for (i, (c, run)) in list.into_iter().zip(runs).enumerate() {
             rows = rows.child(
@@ -438,13 +471,13 @@ impl Launcher {
             rows = rows.child(
                 ui::text(row_text, FontWeight::NORMAL, 0.65)
                     .px(px(14.))
-                    .py(px(18.))
+                    .py(px(16.))
                     .child(trf("Nothing matches “{query}”.", &[("query", raw.trim())])),
             );
         }
 
-        // Responsive 16-bit blocky dialog plate sized cleanly for both narrow cover screens
-        // and wide unfolded inner screens (e.g. Samsung Galaxy Z Fold 8).
+        // Responsive 16-bit blocky dialog plate sized cleanly for both narrow cover screens,
+        // phone landscape, and wide unfolded inner screens (e.g. Samsung Galaxy Z Fold 8).
         let card = ui::dialog_plate(horizon_theme::glass::radius::MODAL)
             .flex()
             .flex_col()
@@ -453,7 +486,7 @@ impl Launcher {
             .id("palette")
             .occlude()
             .w(px(card_w))
-            .p(px(if touch { 14. } else { 10. }))
+            .p(px(card_pad))
             .child(
                 div()
                     .relative()
@@ -474,7 +507,7 @@ impl Launcher {
                 .flex()
                 .justify_center()
                 .items_start()
-                .pt(px((h * 0.08).clamp(24., 84.)))
+                .pt(px(top_pad))
                 .px(px(12.))
                 .occlude()
                 .on_scroll(|_, _, cx| cx.stop_propagation())
