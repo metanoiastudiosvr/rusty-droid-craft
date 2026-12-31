@@ -54,7 +54,10 @@ impl AndroidPlatform {
         java::start(&app);
         let (dispatcher, tasks) = Dispatcher::new(app.create_waker());
         let dispatcher = Arc::new(dispatcher);
-        let text = Arc::new(CosmicTextSystem::new_without_system_fonts("Roboto"));
+        // Use bundled "Geist" as system fallback rather than "Roboto": modern Android 14–16 /
+        // One UI devices may not ship /system/fonts/Roboto-Regular.ttf, which caused GPUI's
+        // fallback_font_stack to panic on any unresolved font family.
+        let text = Arc::new(CosmicTextSystem::new_without_system_fonts("Geist"));
         if let Err(why) = text.add_fonts(phone_fonts()) {
             eprintln!("the phone's fonts: {why}");
         }
@@ -76,14 +79,15 @@ impl AndroidPlatform {
     }
 
     fn scale_for(&self, (width, height): (i32, i32)) -> f32 {
-        let density = self.app.config().density().unwrap_or(320);
+        let density = self.app.config().density().filter(|&d| d > 0).unwrap_or(320);
         let scale = (self.scale)(
-            (width as f32, height as f32),
+            (width.max(1) as f32, height.max(1) as f32),
             density as f32 / DOTS_PER_INCH,
-        );
+        )
+        .max(0.5);
         self.display
             .0
-            .set((width as f32 / scale, height as f32 / scale));
+            .set((width.max(1) as f32 / scale, height.max(1) as f32 / scale));
         scale
     }
 
@@ -201,6 +205,8 @@ fn phone_fonts() -> Vec<Cow<'static, [u8]>> {
                 .iter()
                 .any(|w| name.contains(w)))
             || name == "Roboto-Regular.ttf"
+            || name == "RobotoStatic-Regular.ttf"
+            || name == "RobotoFlex-Regular.ttf"
             || name == "DroidSansFallback.ttf";
         if let Some(font) = wanted.then(|| map(&file.path())).flatten() {
             fonts.push(Cow::Borrowed(font));

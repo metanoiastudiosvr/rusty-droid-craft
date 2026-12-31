@@ -30,7 +30,9 @@ static GPU_LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
 /// The biggest picture side GPUI can hold in its atlas on this machine.
 pub fn gpu_limit() -> u32 {
-    if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+    if cfg!(target_os = "android") {
+        4096
+    } else if cfg!(any(target_os = "linux", target_os = "freebsd")) {
         GPU_LIMIT.get().copied().unwrap_or(LIMIT_UNKNOWN)
     } else {
         ATLAS_MAX

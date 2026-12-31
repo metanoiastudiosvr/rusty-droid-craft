@@ -1145,7 +1145,13 @@ mod search_tests {
 
     #[test]
     fn updates_section_constant_matches_updates_entry() {
-        assert_eq!(listed()[super::UPDATES_SECTION].0, "Updates");
+        if crate::touch_page::wanted() {
+            assert!(listed().iter().any(|s| s.0 == "Appearance"));
+            assert!(listed().iter().any(|s| s.0 == "Accounts"));
+            assert!(listed().iter().any(|s| s.0 == "Touch controls"));
+        } else {
+            assert_eq!(listed()[super::UPDATES_SECTION].0, "Updates");
+        }
     }
 
     #[test]
@@ -1153,9 +1159,13 @@ mod search_tests {
         let look = listed().iter().position(|s| s.0 == "Appearance").unwrap();
         assert!(search("blur").contains(&(look, Some("Blur"))));
         assert!(search("APPEAR").contains(&(look, None)));
-        assert!(search("old delete")
-            .iter()
-            .any(|h| h.1 == Some("Delete old versions automatically")));
+        if !crate::touch_page::wanted() {
+            assert!(search("old delete")
+                .iter()
+                .any(|h| h.1 == Some("Delete old versions automatically")));
+        } else {
+            assert!(search("microsoft").iter().any(|h| h.1 == Some("Microsoft account")));
+        }
         assert!(search("zzzz nothing").is_empty());
         assert!(search("   ").is_empty());
     }

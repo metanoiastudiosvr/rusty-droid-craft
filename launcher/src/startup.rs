@@ -48,6 +48,9 @@ pub(super) fn add_fonts(cx: &mut App) {
             Cow::Borrowed(horizon_theme::fonts::GEIST_REGULAR),
             Cow::Borrowed(horizon_theme::fonts::GEIST_MEDIUM),
             Cow::Borrowed(horizon_theme::fonts::GEIST_SEMIBOLD),
+            Cow::Borrowed(horizon_theme::fonts::PIXEL_MEDIUM),
+            Cow::Borrowed(horizon_theme::fonts::PIXEL_SEMIBOLD),
+            Cow::Borrowed(horizon_theme::fonts::PIXEL_BOLD),
         ])
         .expect("bundled fonts");
 }
@@ -78,6 +81,15 @@ fn application() -> gpui::Application {
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: horizon_gpui_android::AndroidApp) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Ok(home) = std::env::var("HORIZON_LAUNCHER_HOME") {
+            let dir = std::path::PathBuf::from(home);
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join("last-panic.txt"), format!("{info}\n"));
+        }
+        previous(info);
+    }));
     *ANDROID.lock().expect("the app's one start") = Some(app);
     horizon_launcher::android::opens(open_game);
     run();
@@ -95,7 +107,8 @@ fn application() -> gpui::Application {
         // When Android's soft keyboard opens (adjustResize), the surface height shrinks by ~45%;
         // scaling against height shrank the entire UI tiny and snapped cover screens into cramped
         // wide layouts while typing.
-        let width_fit = width / 360.0;
+        let density = density.max(1.0);
+        let width_fit = (width / 360.0).max(0.5);
         density.min(width_fit).max(density * 0.85)
     })
 }
@@ -295,5 +308,52 @@ mod tests {
         std::fs::write(&retired, b"keep").unwrap();
         next_frame(cx);
         assert_eq!(std::fs::read(&retired).unwrap(), b"keep");
+    }
+
+    #[gpui::test]
+    fn android_phone_and_foldable_startup_renders_cleanly(cx: &mut TestAppContext) {
+        const CHILD: &str = "HORIZON_ANDROID_STARTUP_RENDER_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let scratch = tempfile::tempdir().unwrap();
+            let exe = std::env::current_exe().unwrap();
+            let status = std::process::Command::new(exe)
+                .args([
+                    "--exact",
+                    "startup::tests::android_phone_and_foldable_startup_renders_cleanly",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env("HORIZON_LAUNCHER_HOME", scratch.path())
+                .env("HORIZON_LAUNCHER_TOUCH", "1")
+                .status()
+                .unwrap();
+            assert!(status.success(), "child startup render test failed");
+            return;
+        }
+        cx.update(|cx| super::add_fonts(cx));
+
+        let viewports = [
+            (390., 844.), // Z Fold 8 cover portrait (narrow)
+            (844., 390.), // Z Fold 8 cover landscape (wide + short_height)
+            (842., 720.), // Z Fold 8 unfolded inner display
+            (390., 380.), // Z Fold 8 cover portrait with soft keyboard open
+        ];
+        for (w, h) in viewports {
+            let window = cx.open_window(gpui::size(gpui::px(w), gpui::px(h)), |window, cx| {
+                crate::window_root::Shell::new(window, cx)
+            });
+            for _ in 0..4 {
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.simulate_next_frame(cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+            }
+            cx.update_window(window.into(), |_, window, _| {
+                window.remove_window();
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
     }
 }
