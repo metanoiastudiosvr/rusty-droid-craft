@@ -947,6 +947,10 @@ impl Launcher {
         changed |= specimen::wanted() && !motion::still();
         if let Some(sign_in) = &self.sign_in {
             if let Some(state) = sign_in_change(&mut self.sign_in_state, sign_in.state()) {
+                if matches!(state, SignInState::Done(_)) {
+                    self.sign_in_browser_opened = false;
+                    self.sign_in_returned_at = None;
+                }
                 if let SignInState::Done(Ok(ref account)) = state {
                     self.auth_busy.remove(&account.uuid);
                     #[cfg(target_os = "linux")]
@@ -966,6 +970,13 @@ impl Launcher {
                         self.save_settings();
                     }
                 }
+                changed = true;
+            }
+            if matches!(
+                self.sign_in_state,
+                Some(SignInState::Starting | SignInState::Code(_) | SignInState::Working(_))
+            ) && !motion::still()
+            {
                 changed = true;
             }
         }

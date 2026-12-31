@@ -1070,6 +1070,100 @@ impl Launcher {
         row
     }
 
+    /// Animated live status banner shown during Microsoft sign-in so switching back from the
+    /// browser immediately shows visible progress ("Checking with Microsoft…") instead of looking
+    /// idle during the OAuth / Xbox Live / Minecraft token handshake.
+    fn sign_in_live_banner(&self, label: &str, subtitle: &str, active: bool) -> Div {
+        let t = self.theme;
+        let still = motion::still();
+        let elapsed = if still {
+            0.0
+        } else {
+            self.sign_in_started_at.elapsed().as_secs_f32()
+        };
+        let dots = if still {
+            "…"
+        } else {
+            match ((elapsed / 0.36) as usize) % 4 {
+                0 => "",
+                1 => ".",
+                2 => "..",
+                _ => "...",
+            }
+        };
+        let pulse = if still {
+            1.0
+        } else {
+            0.725 + 0.275 * (elapsed * 4.5).sin()
+        };
+        // Smooth 34%-wide indicator gliding cleanly from 0% to 66% along the track.
+        let bar_left = if still {
+            0.33
+        } else {
+            0.33 * (1.0 - (elapsed * 2.4).cos())
+        };
+        let dot_color = if active { t.accent } else { t.muted };
+        let border = if active { t.accent } else { t.rule };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .mt(px(4.))
+            .p(px(10.))
+            .rounded(px(8.))
+            .bg(t.surface)
+            .border_1()
+            .border_color(border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(dot_color)
+                            .opacity(pulse),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.ink)
+                            .child(format!("{label}{dots}")),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(t.muted)
+                    .child(subtitle.to_string()),
+            )
+            .child(
+                div()
+                    .relative()
+                    .h(px(4.))
+                    .w_full()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(t.plate)
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.))
+                            .bottom(px(0.))
+                            .left(gpui::relative(bar_left))
+                            .w(gpui::relative(0.34))
+                            .rounded_full()
+                            .bg(dot_color)
+                            .opacity(if active { 1.0 } else { 0.65 }),
+                    ),
+            )
+    }
+
     /// Adding a Microsoft account, or signing one in again: what the row is called, what is
     /// happening (the code to enter, a problem), and its buttons.
     pub(crate) fn sign_in_parts(
@@ -1085,50 +1179,87 @@ impl Launcher {
         );
         let detail = match &self.sign_in_state {
             _ if !configured => div().child(tr(account::NOT_CONFIGURED)),
-            Some(SignInState::Starting) => div().child(tr("Asking Microsoft…")),
-            Some(SignInState::Working(phase)) => div().child(tr(phase.label())),
-            Some(SignInState::Code(code)) => div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(trf(
-                    "Open {link} in your browser and enter this code:",
-                    &[("link", &code.verification_uri)],
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(
-                            text(theme::HEADING)
-                                .font_family(theme::MONO)
-                                .text_color(t.ink)
-                                .child(code.user_code.clone()),
-                        )
-                        .child(
-                            button("sign-in-copy", "Copy code", Kind::Secondary, &t)
-                                .on_click(CodeAction::CopyCode.click(cx)),
-                        ),
-                )
-                .child(microsoft::account_hint())
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(4.))
-                        .when(microsoft::has_private_window(), |row| {
-                            row.child(
-                                button("sign-in-private", "Open in private window", Kind::Secondary, &t)
-                                    .on_click(CodeAction::Private.click(cx)),
+            Some(SignInState::Starting) => div().child(self.sign_in_live_banner(
+                tr("Connecting to Microsoft"),
+                tr("Requesting your one-time sign-in code…"),
+                true,
+            )),
+            Some(SignInState::Working(phase)) => div().child(self.sign_in_live_banner(
+                tr(phase.label()).trim_end_matches('…'),
+                tr("Finishing Xbox Live & Minecraft verification…"),
+                true,
+            )),
+            Some(SignInState::Code(code)) => {
+                let returned = self.sign_in_returned_at.is_some();
+                let checking = self.sign_in.as_ref().is_some_and(SignIn::is_checking) || returned;
+                let banner = if checking {
+                    self.sign_in_live_banner(
+                        tr("Checking with Microsoft"),
+                        tr("Verifying your browser sign-in now — this takes a few seconds."),
+                        true,
+                    )
+                } else if self.sign_in_browser_opened {
+                    self.sign_in_live_banner(
+                        tr("Checking with Microsoft"),
+                        tr("Finish signing in in your browser, then return here."),
+                        true,
+                    )
+                } else {
+                    self.sign_in_live_banner(
+                        tr("Waiting for browser sign-in"),
+                        tr("Copy the code above, tap Open link, and sign in."),
+                        false,
+                    )
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(trf(
+                        "Open {link} in your browser and enter this code:",
+                        &[("link", &code.verification_uri)],
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                text(theme::HEADING)
+                                    .font_family(theme::MONO)
+                                    .text_color(t.ink)
+                                    .child(code.user_code.clone()),
                             )
-                        })
-                        .child(
-                            button("sign-in-copy-link", "Copy link", Kind::Secondary, &t)
-                                .on_click(CodeAction::CopyLink.click(cx)),
-                        ),
-                ),
+                            .child(
+                                button("sign-in-copy", "Copy code", Kind::Secondary, &t)
+                                    .on_click(CodeAction::CopyCode.click(cx)),
+                            ),
+                    )
+                    .child(banner)
+                    .child(microsoft::account_hint())
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(4.))
+                            .when(microsoft::has_private_window(), |row| {
+                                row.child(
+                                    button(
+                                        "sign-in-private",
+                                        "Open in private window",
+                                        Kind::Secondary,
+                                        &t,
+                                    )
+                                    .on_click(CodeAction::Private.click(cx)),
+                                )
+                            })
+                            .child(
+                                button("sign-in-copy-link", "Copy link", Kind::Secondary, &t)
+                                    .on_click(CodeAction::CopyLink.click(cx)),
+                            ),
+                    )
+            }
             Some(SignInState::Done(Ok(a))) => {
                 div().child(trf("Signed in as {name}.", &[("name", &a.name)]))
             }
@@ -1165,6 +1296,11 @@ impl Launcher {
         let action = if !configured {
             None
         } else if matches!(self.sign_in_state, Some(SignInState::Code(_))) {
+            let check_kind = if self.sign_in_browser_opened {
+                Kind::Primary
+            } else {
+                Kind::Secondary
+            };
             Some(
                 div()
                     .flex()
@@ -1173,6 +1309,14 @@ impl Launcher {
                     .child(
                         button("sign-in-open", "Open link", Kind::Secondary, &t)
                             .on_click(CodeAction::Open.click(cx)),
+                    )
+                    .child(
+                        button("sign-in-check-now", "Check now", check_kind, &t).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.check_sign_in_now();
+                                cx.notify();
+                            }),
+                        ),
                     )
                     .child(
                         button("sign-in-cancel", "Cancel", Kind::Ghost, &t).on_click(cx.listener(

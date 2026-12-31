@@ -594,6 +594,12 @@ struct Launcher {
     pending_recheck: Option<String>,
     sign_in: Option<SignIn>,
     sign_in_state: Option<SignInState>,
+    /// True once the player opened or copied the Microsoft verification link during this sign-in.
+    sign_in_browser_opened: bool,
+    /// When the player returned to the launcher from the browser or tapped "Check now".
+    sign_in_returned_at: Option<Instant>,
+    /// Clock anchor for the animated "Checking with Microsoft…" indicator.
+    sign_in_started_at: Instant,
     /// What to say when the keychain doesn't keep sign-ins ([`account::no_keychain`]).
     keychain: Option<String>,
     /// Whether an account here owns the game, by the keychain's last answers (the owner gate);

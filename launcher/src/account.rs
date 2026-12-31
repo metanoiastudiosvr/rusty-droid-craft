@@ -590,14 +590,32 @@ pub fn wait_for_sign_in(
     code: &DeviceCode,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<MsTokens, String> {
+    let wake = std::sync::atomic::AtomicBool::new(false);
+    let checking = std::sync::atomic::AtomicBool::new(false);
+    wait_for_sign_in_with_wake(ep, client_id, code, cancelled, &wake, &checking)
+}
+
+/// Like [`wait_for_sign_in`], but wakes early when `wake` is set (for example when the player
+/// returns from the browser or taps "Check now") and flips `checking` while a poll is in flight.
+fn wait_for_sign_in_with_wake(
+    ep: &Endpoints,
+    client_id: &str,
+    code: &DeviceCode,
+    cancelled: &dyn Fn() -> bool,
+    wake: &std::sync::atomic::AtomicBool,
+    checking: &std::sync::atomic::AtomicBool,
+) -> Result<MsTokens, String> {
+    use std::sync::atomic::Ordering;
     // The interval Microsoft asked for, raised by slow_down; failed polls back off from it and a
     // pending answer returns to it, so a sign-in finished in the browser is noticed soon.
     let mut base = code.interval;
     let mut interval = base;
     // The last poll's failure, shown instead of "expired" when the code runs out after it.
     let mut failed = None;
+    let mut last_poll: Option<Instant> = None;
+    let min_wake_gap = Duration::from_millis(1500);
     loop {
-        let until = std::time::Instant::now() + Duration::from_secs(interval);
+        let until = Instant::now() + Duration::from_secs(interval);
         loop {
             if cancelled() {
                 return Err("Sign-in cancelled.".into());
@@ -608,12 +626,23 @@ pub fn wait_for_sign_in(
                     failed.unwrap_or_else(|| "The sign-in code expired. Start again.".into())
                 );
             }
-            if std::time::Instant::now() >= until {
+            if Instant::now() >= until {
+                wake.store(false, Ordering::Release);
+                break;
+            }
+            if wake.load(Ordering::Acquire)
+                && last_poll.is_none_or(|t| t.elapsed() >= min_wake_gap)
+            {
+                wake.store(false, Ordering::Release);
                 break;
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        match poll(ep, client_id, code)? {
+        checking.store(true, Ordering::Release);
+        let polled = poll(ep, client_id, code);
+        checking.store(false, Ordering::Release);
+        last_poll = Some(Instant::now());
+        match polled? {
             Poll::Pending => {
                 failed = None;
                 interval = base;
@@ -3128,6 +3157,8 @@ pub enum SignInState {
 pub struct SignIn {
     state: std::sync::Arc<Mutex<SignInState>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    check_now: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    checking: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl SignIn {
@@ -3141,10 +3172,17 @@ impl SignIn {
     }
 
     fn start_expected(expected: Option<Account>) -> Self {
-        use std::sync::atomic::Ordering;
+        use std::sync::atomic::{AtomicBool, Ordering};
         let state = std::sync::Arc::new(Mutex::new(SignInState::Starting));
-        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let check_now = std::sync::Arc::new(AtomicBool::new(false));
+        let checking = std::sync::Arc::new(AtomicBool::new(false));
+        let (thread_state, thread_cancel, thread_wake, thread_checking) = (
+            state.clone(),
+            cancel.clone(),
+            check_now.clone(),
+            checking.clone(),
+        );
         std::thread::spawn(move || {
             let set = |s| *thread_state.lock().unwrap_or_else(|e| e.into_inner()) = s;
             let result = (|| {
@@ -3156,9 +3194,14 @@ impl SignIn {
                 let client_id = client_id().ok_or(NOT_CONFIGURED)?;
                 let code = device_code(&ep, &client_id)?;
                 set(SignInState::Code(code.clone()));
-                let ms = wait_for_sign_in(&ep, &client_id, &code, &|| {
-                    thread_cancel.load(Ordering::Relaxed)
-                })?;
+                let ms = wait_for_sign_in_with_wake(
+                    &ep,
+                    &client_id,
+                    &code,
+                    &|| thread_cancel.load(Ordering::Relaxed),
+                    &thread_wake,
+                    &thread_checking,
+                )?;
                 let progress = |phase| set(SignInState::Working(phase));
                 let (account, secrets) = finish_sign_in_with_progress(&ep, ms, &progress)?;
                 progress(session::Phase::Queued);
@@ -3180,10 +3223,26 @@ impl SignIn {
             })();
             set(SignInState::Done(result));
         });
-        Self { state, cancel }
+        Self {
+            state,
+            cancel,
+            check_now,
+            checking,
+        }
     }
     pub fn state(&self) -> SignInState {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// Ask the device-code polling thread to check Microsoft right away (for example when the
+    /// player switches back from the browser or taps "Check now").
+    pub fn check_now(&self) {
+        self.check_now
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+    /// Whether a Microsoft token check is currently queued or in flight.
+    pub fn is_checking(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.checking.load(Ordering::Acquire) || self.check_now.load(Ordering::Acquire)
     }
     pub fn cancel(&self) {
         self.cancel

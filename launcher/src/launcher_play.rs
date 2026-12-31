@@ -1278,6 +1278,28 @@ impl Launcher {
         });
         self.sign_in_target = target;
         self.sign_in_state = Some(SignInState::Starting);
+        self.sign_in_browser_opened = false;
+        self.sign_in_returned_at = None;
+        self.sign_in_started_at = Instant::now();
+    }
+
+    /// Runs whenever the launcher window returns to the foreground (including switching back from
+    /// Android's browser after Microsoft sign-in): refreshes instances and immediately wakes the
+    /// Microsoft device-code check so the screen shows "Checking with Microsoft…" right away.
+    pub(crate) fn on_window_activated(&mut self) {
+        self.reload_instances();
+        if matches!(self.sign_in_state, Some(SignInState::Code(_))) {
+            self.check_sign_in_now();
+        }
+    }
+
+    /// Immediately wakes the background sign-in poll and marks the UI as actively checking.
+    pub(crate) fn check_sign_in_now(&mut self) {
+        if let Some(sign_in) = &self.sign_in {
+            sign_in.check_now();
+            self.sign_in_browser_opened = true;
+            self.sign_in_returned_at = Some(Instant::now());
+        }
     }
 
     /// Whether the sign-in failed because this launcher's files were replaced while it runs: its
@@ -1309,6 +1331,8 @@ impl Launcher {
         self.sign_in_state = None;
         self.sign_in_target = None;
         self.sign_in_restart_failed = None;
+        self.sign_in_browser_opened = false;
+        self.sign_in_returned_at = None;
     }
 
     pub(crate) fn choose_folder(&mut self, cx: &mut Context<Self>) {

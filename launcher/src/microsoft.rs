@@ -158,16 +158,31 @@ impl CodeAction {
                     account::session::now_secs(),
                     horizon_launcher::private_window::open,
                 ) {
-                    Response::Open(uri) => cx.open_url(uri),
+                    Response::Open(uri) => {
+                        this.sign_in_browser_opened = true;
+                        cx.open_url(uri);
+                        cx.notify();
+                    }
                     // GPUI doesn't confirm clipboard writes. Don't announce success or echo the code.
-                    Response::Copy(text) => copy_to_clipboard_quietly(
-                        cx,
-                        gpui::ClipboardItem::new_string(text.to_owned()),
-                    ),
+                    Response::Copy(text) => {
+                        if matches!(self, CodeAction::CopyLink) {
+                            this.sign_in_browser_opened = true;
+                            cx.notify();
+                        }
+                        copy_to_clipboard_quietly(
+                            cx,
+                            gpui::ClipboardItem::new_string(text.to_owned()),
+                        );
+                    }
                     Response::PrivateFailed => {
                         glass_toast::say(tr("Could not open a private window."))
                     }
-                    Response::None => {}
+                    Response::None => {
+                        if matches!(self, CodeAction::Private) {
+                            this.sign_in_browser_opened = true;
+                            cx.notify();
+                        }
+                    }
                 }
             });
         }
